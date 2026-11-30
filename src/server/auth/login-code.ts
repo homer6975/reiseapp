@@ -17,9 +17,14 @@ async function ensureAuthUser(email: string): Promise<boolean> {
   return !error || error.code === "email_exists";
 }
 
+export type SendLoginCodeResult = "sent" | "too_soon" | "failed";
+
 // Schickt Link + 6-stelligen Code an eine bereits geprüfte Familienadresse.
-export async function sendLoginCode(email: string): Promise<boolean> {
-  if (!(await ensureAuthUser(email))) return false;
+// Supabase lässt pro Adresse nur etwa eine Mail pro Minute zu („too_soon“).
+export async function sendLoginCode(
+  email: string,
+): Promise<SendLoginCodeResult> {
+  if (!(await ensureAuthUser(email))) return "failed";
   const mailer = createPlainClient(supabaseUrl(), supabaseAnonKey(), {
     auth: {
       persistSession: false,
@@ -31,5 +36,6 @@ export async function sendLoginCode(email: string): Promise<boolean> {
     email,
     options: { shouldCreateUser: false },
   });
-  return !error;
+  if (!error) return "sent";
+  return error.status === 429 ? "too_soon" : "failed";
 }

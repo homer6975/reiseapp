@@ -8,6 +8,12 @@ export const TEST_PARENT = {
   name: "E2E Elternteil",
 };
 export const TEST_CHILD = { email: "e2e-kind@example.test", name: "E2E Kind" };
+// Eigene Person für den Passwort-Test: Supabase verschickt pro Adresse höchstens
+// eine Anmelde-Mail pro Minute, die anderen Test-Personen haben gerade eine bekommen.
+export const TEST_PASSWORD_USER = {
+  email: "e2e-passwort@example.test",
+  name: "E2E Passwort",
+};
 
 type MailSummary = { ID: string; Created: string };
 

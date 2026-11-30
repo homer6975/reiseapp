@@ -359,8 +359,13 @@ export async function invitePerson(
     .single();
   if (!person?.email) return fail("Diese Person hat keine E-Mail-Adresse.");
 
-  const sent = await sendLoginCode(person.email.trim().toLowerCase());
-  return !sent
+  const result = await sendLoginCode(person.email.trim().toLowerCase());
+  if (result === "too_soon") {
+    return fail(
+      "Gerade wurde schon eine Mail verschickt. Bitte in einer Minute nochmal.",
+    );
+  }
+  return result === "failed"
     ? fail("Die Mail konnte gerade nicht verschickt werden.")
     : ok(`Einladung an ${person.email} verschickt.`);
 }

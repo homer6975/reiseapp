@@ -1,6 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 
-import { HOUSEHOLD_ID, TEST_CHILD, TEST_PARENT } from "./support";
+import {
+  HOUSEHOLD_ID,
+  TEST_CHILD,
+  TEST_PARENT,
+  TEST_PASSWORD_USER,
+} from "./support";
 
 // Legt Test-Personen im Seed-Haushalt an (idempotent) und entfernt deren alte Logins.
 export default async function globalSetup() {
@@ -12,7 +17,12 @@ export default async function globalSetup() {
 
   const { data: users } = await db.auth.admin.listUsers();
   for (const u of users.users) {
-    if (u.email && [TEST_PARENT.email, TEST_CHILD.email].includes(u.email)) {
+    if (
+      u.email &&
+      [TEST_PARENT.email, TEST_CHILD.email, TEST_PASSWORD_USER.email].includes(
+        u.email,
+      )
+    ) {
       await db.auth.admin.deleteUser(u.id);
     }
   }
@@ -20,6 +30,7 @@ export default async function globalSetup() {
   for (const [p, kind] of [
     [TEST_PARENT, "parent"],
     [TEST_CHILD, "child"],
+    [TEST_PASSWORD_USER, "child"],
   ] as const) {
     await db.from("person").delete().eq("email", p.email);
     const { error } = await db.from("person").insert({

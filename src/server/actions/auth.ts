@@ -72,13 +72,24 @@ async function requestLoginCode(formData: FormData): Promise<LoginState> {
   }
   const email = parsed.data;
 
-  if ((await isKnownEmail(email)) && !(await sendLoginCode(email))) {
-    return {
-      step: "password",
-      email,
-      error:
-        "Die Mail konnte gerade nicht verschickt werden. Bitte gleich nochmal versuchen.",
-    };
+  if (await isKnownEmail(email)) {
+    const result = await sendLoginCode(email);
+    if (result === "too_soon") {
+      return {
+        step: "password",
+        email,
+        error:
+          "Gerade wurde schon ein Code verschickt. Bitte in die Mail schauen oder in einer Minute nochmal versuchen.",
+      };
+    }
+    if (result === "failed") {
+      return {
+        step: "password",
+        email,
+        error:
+          "Die Mail konnte gerade nicht verschickt werden. Bitte gleich nochmal versuchen.",
+      };
+    }
   }
 
   return { step: "code", email };

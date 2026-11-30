@@ -7,6 +7,7 @@ import {
   loginWithPassword,
   TEST_CHILD,
   TEST_PARENT,
+  TEST_PASSWORD_USER,
   waitForMail,
 } from "./support";
 
@@ -76,8 +77,10 @@ test("Passwort festlegen und damit anmelden, falsches Passwort scheitert", async
   page,
 }) => {
   const password = "Ostsee-Urlaub-2027";
-  await loginWithCode(page, TEST_CHILD.email);
-  await page.getByRole("link", { name: TEST_CHILD.name, exact: true }).click();
+  await loginWithCode(page, TEST_PASSWORD_USER.email);
+  await page
+    .getByRole("link", { name: TEST_PASSWORD_USER.name, exact: true })
+    .click();
   await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
 
   await page.getByLabel("Neues Passwort").fill("zu-kurz");
@@ -89,7 +92,9 @@ test("Passwort festlegen und damit anmelden, falsches Passwort scheitert", async
     .getByLabel("Passwort wiederholen")
     .evaluate((el) => el.removeAttribute("minlength"));
   await page.getByRole("button", { name: "Passwort speichern" }).click();
-  await expect(page.getByRole("alert")).toContainText("mindestens 10 Zeichen");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "mindestens 10 Zeichen" }),
+  ).toBeVisible();
 
   await page.getByLabel("Neues Passwort").fill(password);
   await page.getByLabel("Passwort wiederholen").fill(password);
@@ -99,16 +104,18 @@ test("Passwort festlegen und damit anmelden, falsches Passwort scheitert", async
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page).toHaveURL(/\/login$/);
 
-  await page.getByLabel("E-Mail-Adresse").fill(TEST_CHILD.email);
+  await page.getByLabel("E-Mail-Adresse").fill(TEST_PASSWORD_USER.email);
   await page.getByLabel("Passwort").fill("Falsches-Passwort-1");
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "E-Mail oder Passwort stimmt nicht",
-  );
-
-  await loginWithPassword(page, TEST_CHILD.email, password);
   await expect(
-    page.getByRole("heading", { name: `Hallo ${TEST_CHILD.name}!` }),
+    page
+      .getByRole("alert")
+      .filter({ hasText: "E-Mail oder Passwort stimmt nicht" }),
+  ).toBeVisible();
+
+  await loginWithPassword(page, TEST_PASSWORD_USER.email, password);
+  await expect(
+    page.getByRole("heading", { name: `Hallo ${TEST_PASSWORD_USER.name}!` }),
   ).toBeVisible();
 });
 
