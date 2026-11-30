@@ -26,7 +26,7 @@ export async function generatePackingList(
     supabase
       .from("trip")
       .select(
-        "start_date, end_date, mode, activities, climate, international, trip_member(person:person(id, kind))",
+        "start_date, end_date, mode, activities, climate, international, trip_member(travels, person:person(id, kind))",
       )
       .eq("id", tripId)
       .eq("household_id", householdId)
@@ -56,7 +56,9 @@ export async function generatePackingList(
     activities: t.activities,
     climate: t.climate,
     international: t.international,
-    members: t.trip_member.flatMap((m) => (m.person ? [m.person] : [])),
+    members: t.trip_member.flatMap((m) =>
+      m.travels && m.person ? [m.person] : [],
+    ),
   });
   const { add, updateQty } = reconcile(planned, existing.data);
 

@@ -5,7 +5,7 @@ import { PackingList } from "@/components/reisen/packliste/packing-list";
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { loadPersons } from "@/server/planner/data";
-import { loadTrip } from "@/server/trips/data";
+import { loadTrip, travelerIds } from "@/server/trips/data";
 
 export const metadata: Metadata = { title: "Packliste" };
 
@@ -27,7 +27,7 @@ export default async function PackingPage({
       .order("sort")
       .order("name"),
   ]);
-  const memberIds = new Set(trip.members.map((m) => m.personId));
+  const memberIds = new Set(travelerIds(trip.members));
   const travelers = persons
     .filter((p) => memberIds.has(p.id))
     .map((p) => ({ id: p.id, name: p.name, color: p.color }));

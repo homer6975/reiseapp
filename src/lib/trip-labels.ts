@@ -13,6 +13,13 @@ export const TRIP_ROLES = {
   traveler: "reist mit",
 } as const;
 
+export function tripRoleLabel(m: {
+  role: keyof typeof TRIP_ROLES;
+  travels: boolean;
+}) {
+  return m.travels ? TRIP_ROLES[m.role] : "plant mit, reist nicht mit";
+}
+
 export const ITEM_KINDS = {
   flight: "Flug",
   transport: "Fahrt",

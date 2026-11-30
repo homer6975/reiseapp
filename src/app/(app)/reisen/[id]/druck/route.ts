@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loadCosts } from "@/server/costs/data";
 import { renderTripPdf } from "@/server/export/trip-pdf";
 import { loadPersons } from "@/server/planner/data";
-import { loadPlanItems, loadTrip } from "@/server/trips/data";
+import { loadPlanItems, loadTrip, travelerIds } from "@/server/trips/data";
 
 // Reise als PDF (RP-10). Kostenblock nur für Eltern und nur mit ?kosten=1.
 export async function GET(
@@ -28,7 +28,7 @@ export async function GET(
     loadPersons(supabase, me.householdId),
     withCosts ? loadCosts(supabase, trip.id) : null,
   ]);
-  const memberIds = new Set(trip.members.map((m) => m.personId));
+  const memberIds = new Set(travelerIds(trip.members));
   const pdf = await renderTripPdf({
     trip,
     items,

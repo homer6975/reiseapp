@@ -24,8 +24,20 @@ export type TripDetail = TripSummary & {
   activities: string[];
   climate: string[];
   international: boolean;
-  members: { personId: string; role: "planner" | "traveler" }[];
+  /** travels = false: plant mit, reist aber nicht mit. */
+  members: TripMember[];
 };
+
+export type TripMember = {
+  personId: string;
+  role: "planner" | "traveler";
+  travels: boolean;
+};
+
+/** Nur wer tatsächlich mitreist (Packliste, PDF, Jahresplaner, Termin). */
+export function travelerIds(members: readonly TripMember[]): string[] {
+  return members.filter((m) => m.travels).map((m) => m.personId);
+}
 
 export type PlanItem = {
   id: string;
@@ -114,7 +126,7 @@ export async function loadTrip(
   const { data } = await supabase
     .from("trip")
     .select(
-      `${TRIP_FIELDS}, notes, activities, climate, international, trip_member(person_id, role), destination:place!trip_destination_place_id_fkey(name, lat, lon, country_code, external_id)`,
+      `${TRIP_FIELDS}, notes, activities, climate, international, trip_member(person_id, role, travels), destination:place!trip_destination_place_id_fkey(name, lat, lon, country_code, external_id)`,
     )
     .eq("household_id", householdId)
     .eq("id", id)
@@ -125,7 +137,11 @@ export async function loadTrip(
     ...summaryOf(trip),
     destinationName: destination?.name ?? null,
     destinationGeo: geoOf(destination),
-    members: trip_member.map((m) => ({ personId: m.person_id, role: m.role })),
+    members: trip_member.map((m) => ({
+      personId: m.person_id,
+      role: m.role,
+      travels: m.travels,
+    })),
   };
 }
 
