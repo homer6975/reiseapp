@@ -33,7 +33,7 @@ Fremdnutzer anderer Familien, Kostenteilung zwischen Familien, Buchen, Live-Flug
 
 ## 2. Rollen und Rechte
 
-Ein Haushalt, Personen mit `kind = parent | child`. Login nur per Magic Link (Supabase Auth). Eltern legen Personen an und laden per E-Mail ein; Kinder ohne E-Mail existieren als Person ohne Login.
+Ein Haushalt, Personen mit `kind = parent | child`. Login mit E-Mail + Passwort (Supabase Auth, mind. 10 Zeichen); Ausweichweg und „Passwort vergessen“: Link/6-stelliger Code per Mail. Selbstregistrierung in Supabase aus, Logins legt nur der Server für Adressen aus `person.email` an. Eltern legen Personen an und laden per E-Mail ein; Kinder ohne E-Mail existieren als Person ohne Login.
 
 | Bereich | Eltern | Kinder |
 | --- | --- | --- |
@@ -259,7 +259,8 @@ getDownloadUrl(fileId): Promise<string>   // für Anzeige/Download
 
 | Route | Inhalt | Rolle |
 | --- | --- | --- |
-| `/login` | E-Mail eingeben → Magic Link | alle |
+| `/login` | E-Mail + Passwort, oder Code per Mail | alle |
+| `/konto` | Eigenes Passwort festlegen/ändern | alle |
 | `/` Dashboard | Nächste Reise (Countdown, heutiger Tag), offene Konflikte (§6.1), offene Abstimmungen, Fristen Schulbefreiung | alle (Kinder ohne Urlaub/Kosten) |
 | `/jahr` | Jahres- oder Schuljahresraster: Zeilen = Personen, Spalten = Tage (Monatsblöcke), Ferien/Feiertage schraffiert, Termine als Balken, Konflikt-Badges; Termin anlegen per Ziehen über Zeitraum oder Button | alle (Eltern schreiben) |
 | `/jahr/termin/[id]` | Termin-Details, Tabelle pro Person: Schultage, Status Schulbefreiung + Frist / Urlaubstage + Status (Urlaub nur für Eltern sichtbar); Button „Reise erstellen“ | Eltern schreiben |

@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Anmelden" };
 const ERRORS: Record<string, string> = {
   unbekannt:
     "Diese E-Mail-Adresse gehört zu keiner Person in unserer Familie. Ein Elternteil kann sie in den Einstellungen eintragen.",
-  link: "Der Link ist ungültig oder abgelaufen. Bitte fordere einen neuen an.",
+  link: "Der Link ist ungültig oder abgelaufen. Bitte lass dir einen neuen Code schicken.",
 };
 
 async function ErrorNotice({
@@ -35,7 +35,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Familien-Trips</h1>
         <p className="text-muted-foreground">
-          Melde dich mit deiner E-Mail-Adresse an.
+          Melde dich mit E-Mail-Adresse und Passwort an.
         </p>
       </div>
       <Suspense>
