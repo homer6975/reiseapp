@@ -57,6 +57,31 @@ test("Termin mit Schultagen wird „zu beantragen“ und als Konflikt gezeigt", 
   ).toBeVisible();
 });
 
+test("Dienstreise braucht keinen Urlaub", async ({ page }) => {
+  const title = `Dienstreise ${Date.now().toString().slice(-6)}`;
+  // In zwei Wochen: bei Urlaub gäbe es hier die Warnung „noch nicht genehmigt“.
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + 14);
+  d.setUTCDate(d.getUTCDate() + ((9 - d.getUTCDay()) % 7));
+  const start = d.toISOString().slice(0, 10);
+
+  await loginWithCode(page, TEST_PARENT.email);
+  await page.goto("/jahr/termin/neu");
+  const form = page.getByRole("form", { name: "Neuer Termin" });
+  await form.getByLabel("Titel").fill(title);
+  await form.getByLabel("Art").selectOption("business_trip");
+  await form.getByLabel("Von").fill(start);
+  await form.getByLabel("Bis").fill(start);
+  await form.getByRole("button", { name: "Termin anlegen" }).click();
+
+  await expect(page).toHaveURL(/\/jahr\/termin\/[0-9a-f-]{36}$/);
+  await expect(
+    page.getByText("Dienstreise, kein Urlaub nötig.").first(),
+  ).toBeVisible();
+  await expect(page.getByLabel("Urlaubstage")).toHaveCount(0);
+  await expect(page.getByText(/Urlaub noch nicht genehmigt/)).toHaveCount(0);
+});
+
 test("Kind kann keinen Termin anlegen", async ({ page }) => {
   await loginWithCode(page, TEST_CHILD.email);
   const res = await page.goto("/jahr/termin/neu");

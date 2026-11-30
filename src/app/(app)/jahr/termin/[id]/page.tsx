@@ -19,6 +19,7 @@ import { sortLinkCandidates } from "@/lib/link-candidates";
 import {
   EVENT_KINDS,
   LEAVE_STATUS,
+  needsLeave,
   SCHOOL_IMPACT,
   SCHOOL_STATUS,
   TRIP_MODES,
@@ -197,7 +198,12 @@ export default async function EventPage({
               <li key={ep.personId}>
                 <Card className="space-y-3">
                   <p className="font-medium">{person.name}</p>
-                  {me.isParent && (
+                  {me.isParent && !needsLeave(event.kind) && (
+                    <p className="text-sm text-muted-foreground">
+                      Dienstreise, kein Urlaub nötig.
+                    </p>
+                  )}
+                  {me.isParent && needsLeave(event.kind) && (
                     <ActionForm
                       action={saveEventPerson}
                       submitLabel="Speichern"
