@@ -293,3 +293,106 @@ export async function createTripFromEvent(
   refresh();
   return ok("Reise angelegt.");
 }
+
+const EVENT_KIND_VALUES = [
+  "tournament",
+  "camp",
+  "tryout",
+  "vacation",
+  "business_trip",
+  "other",
+] as const;
+
+// Reise → Termin: legt für eine Reise ohne Termin nachträglich den Termin im
+// Jahresplaner an (Titel, Zeitraum, Ort und Teilnehmende der Reise) und verknüpft ihn.
+// Schul- und Urlaubstage werden wie beim normalen Anlegen vorgeschlagen.
+export async function createEventFromTrip(
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await requireParent();
+  const tripId = uuid.safeParse(formData.get("trip_id"));
+  const kind = z.enum(EVENT_KIND_VALUES).safeParse(formData.get("kind"));
+  if (!tripId.success || !kind.success) return fail("Bitte die Art wählen.");
+
+  const supabase = await createClient();
+  const { data: trip } = await supabase
+    .from("trip")
+    .select(
+      "title, start_date, end_date, destination_place_id, trip_member(person_id), event(id)",
+    )
+    .eq("id", tripId.data)
+    .eq("household_id", me.householdId)
+    .single();
+  if (!trip) return fail("Reise nicht gefunden.");
+  if (trip.event.length > 0) return fail("Diese Reise hat schon einen Termin.");
+
+  const { data: event, error } = await supabase
+    .from("event")
+    .insert({
+      household_id: me.householdId,
+      title: trip.title,
+      kind: kind.data,
+      start_date: trip.start_date,
+      end_date: trip.end_date,
+      place_id: trip.destination_place_id,
+      trip_id: tripId.data,
+    })
+    .select("id")
+    .single();
+  if (error || !event) return fail(SAVE_ERROR);
+
+  const personError = await syncEventPersons(
+    supabase,
+    me.householdId,
+    event.id,
+    trip.trip_member.map((m) => m.person_id),
+    { start: trip.start_date, end: trip.end_date, recomputeAll: true },
+  );
+  if (personError) return fail(personError);
+
+  refresh();
+  return ok("Termin angelegt.");
+}
+
+// Vorhandenen Termin (ohne Reise) mit einer Reise verknüpfen. Zeiträume bleiben, wie sie sind.
+export async function linkEventToTrip(
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await requireParent();
+  const eventId = uuid.safeParse(formData.get("event_id"));
+  const tripId = uuid.safeParse(formData.get("trip_id"));
+  if (!eventId.success || !tripId.success)
+    return fail("Bitte einen Eintrag auswählen.");
+
+  const supabase = await createClient();
+  const [{ data: event }, { data: trip }] = await Promise.all([
+    supabase
+      .from("event")
+      .select("trip_id")
+      .eq("id", eventId.data)
+      .eq("household_id", me.householdId)
+      .single(),
+    supabase
+      .from("trip")
+      .select("id")
+      .eq("id", tripId.data)
+      .eq("household_id", me.householdId)
+      .single(),
+  ]);
+  if (!event) return fail("Termin nicht gefunden.");
+  if (!trip) return fail("Reise nicht gefunden.");
+  if (event.trip_id && event.trip_id !== tripId.data)
+    return fail("Dieser Termin gehört schon zu einer anderen Reise.");
+
+  const { error } = await supabase
+    .from("event")
+    .update({ trip_id: tripId.data })
+    .eq("id", eventId.data)
+    .eq("household_id", me.householdId);
+  if (error) return fail(SAVE_ERROR);
+
+  refresh();
+  return ok("Verknüpft.");
+}

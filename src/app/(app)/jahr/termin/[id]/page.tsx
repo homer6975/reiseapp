@@ -15,6 +15,7 @@ import { getMe } from "@/lib/auth";
 import { findConflicts } from "@/lib/conflicts";
 import { classifySchoolImpact, todayInBerlin } from "@/lib/dates";
 import { formatDate, formatDateRange } from "@/lib/format";
+import { sortLinkCandidates } from "@/lib/link-candidates";
 import {
   EVENT_KINDS,
   LEAVE_STATUS,
@@ -26,6 +27,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   createTripFromEvent,
   deleteEvent,
+  linkEventToTrip,
   saveEvent,
   saveEventPerson,
 } from "@/server/actions/events";
@@ -65,6 +67,18 @@ export default async function EventPage({
         .eq("id", event.tripId)
         .single()
     : { data: null };
+  // Reisen ohne Termin als Kandidaten zum Verknüpfen (nur für Eltern sichtbar).
+  const { data: tripRows } =
+    !trip && me.isParent
+      ? await supabase
+          .from("trip")
+          .select("id, title, start_date, end_date, event(id)")
+          .eq("household_id", me.householdId)
+      : { data: null };
+  const tripCandidates = sortLinkCandidates(
+    { start_date: event.start, end_date: event.end },
+    (tripRows ?? []).filter((t) => t.event.length === 0),
+  );
 
   return (
     <section className="space-y-5">
@@ -242,25 +256,49 @@ export default async function EventPage({
             ({formatDateRange(trip.start_date, trip.end_date)})
           </p>
         ) : me.isParent ? (
-          <ActionForm
-            action={createTripFromEvent}
-            submitLabel="Reise erstellen"
-            aria-label="Reise erstellen"
-          >
-            <input type="hidden" name="event_id" value={event.id} />
-            <Field label="Reiseart" htmlFor="trip-mode">
-              <NativeSelect id="trip-mode" name="mode" defaultValue="car">
-                {Object.entries(TRIP_MODES).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
-            <p className="text-sm text-muted-foreground">
-              Übernimmt Titel, Zeitraum und alle Personen des Termins.
-            </p>
-          </ActionForm>
+          <>
+            <ActionForm
+              action={createTripFromEvent}
+              submitLabel="Reise erstellen"
+              aria-label="Reise erstellen"
+            >
+              <input type="hidden" name="event_id" value={event.id} />
+              <Field label="Reiseart" htmlFor="trip-mode">
+                <NativeSelect id="trip-mode" name="mode" defaultValue="car">
+                  {Object.entries(TRIP_MODES).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <p className="text-sm text-muted-foreground">
+                Übernimmt Titel, Zeitraum und alle Personen des Termins.
+              </p>
+            </ActionForm>
+            {tripCandidates.length > 0 && (
+              <ActionForm
+                action={linkEventToTrip}
+                submitLabel="Verknüpfen"
+                submitVariant="outline"
+                aria-label="Vorhandene Reise verknüpfen"
+              >
+                <input type="hidden" name="event_id" value={event.id} />
+                <Field
+                  label="Oder vorhandene Reise verknüpfen"
+                  htmlFor="link-trip"
+                >
+                  <NativeSelect id="link-trip" name="trip_id">
+                    {tripCandidates.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} · {formatDateRange(t.start_date, t.end_date)}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </ActionForm>
+            )}
+          </>
         ) : (
           <p className="text-muted-foreground">Noch keine Reise.</p>
         )}
