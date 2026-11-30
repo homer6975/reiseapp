@@ -176,6 +176,12 @@ export default async function YearPage({ searchParams }: PageProps<"/jahr">) {
       {trips.length > 0 && (
         <div className="space-y-2">
           <h2 className="font-semibold">Reisen ohne Termin</h2>
+          {me.isParent && (
+            <p className="text-sm text-muted-foreground">
+              Auf der Reiseseite kannst du den Termin nachträglich anlegen oder
+              einen vorhandenen verknüpfen.
+            </p>
+          )}
           <ul className="divide-y rounded-xl border">
             {trips.map((t) => (
               <li key={t.id}>

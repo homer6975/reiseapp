@@ -4,6 +4,7 @@ import { Printer } from "lucide-react";
 
 import { ActionForm } from "@/components/forms/action-form";
 import { CoverEditor } from "@/components/reisen/cover-editor";
+import { TripEventCard } from "@/components/reisen/trip-event-card";
 import { TripFields } from "@/components/reisen/trip-fields";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -86,6 +87,7 @@ export default async function TripDetailsPage({
 
       {me.isParent && (
         <>
+          <TripEventCard trip={trip} householdId={me.householdId} />
           <Card>
             <h2 className="mb-3 font-semibold">Reisebild</h2>
             <CoverEditor tripId={trip.id} cover={trip.cover} />

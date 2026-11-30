@@ -286,4 +286,14 @@ test("Reise ohne Termin erscheint im Jahresplaner", async ({ page }) => {
     .last()
     .click();
   await expect(page).toHaveURL(/\/reisen\/[0-9a-f-]{36}/);
+
+  // Termin nachträglich aus der Reise anlegen
+  const form = page.getByRole("form", { name: "Termin aus Reise anlegen" });
+  await form.getByLabel("Art des Termins").selectOption("vacation");
+  await form.getByRole("button", { name: "Termin anlegen" }).click();
+  // Die Karte zeigt danach den verknüpften Termin statt des Formulars.
+  await page.getByRole("link", { name: title, exact: true }).click();
+  await expect(page).toHaveURL(/\/jahr\/termin\/[0-9a-f-]{36}/);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByText(/Verknüpft mit/)).toBeVisible();
 });
