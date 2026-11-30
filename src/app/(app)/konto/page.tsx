@@ -42,7 +42,7 @@ export default async function AccountPage() {
         <ActionForm
           action={changePassword}
           submitLabel="Passwort speichern"
-          aria-label="Passwort"
+          aria-label="Passwort ändern"
           resetOnSuccess
         >
           {/* Für Passwort-Manager: zu welchem Konto das Passwort gehört. */}
