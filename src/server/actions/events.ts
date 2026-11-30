@@ -333,7 +333,7 @@ export async function createEventFromTrip(
   const { data: trip } = await supabase
     .from("trip")
     .select(
-      "title, start_date, end_date, destination_place_id, trip_member(person_id), event(id)",
+      "title, start_date, end_date, destination_place_id, trip_member(person_id, travels), event(id)",
     )
     .eq("id", tripId.data)
     .eq("household_id", me.householdId)
@@ -360,7 +360,7 @@ export async function createEventFromTrip(
     supabase,
     me.householdId,
     event.id,
-    trip.trip_member.map((m) => m.person_id),
+    trip.trip_member.filter((m) => m.travels).map((m) => m.person_id),
     {
       start: trip.start_date,
       end: trip.end_date,

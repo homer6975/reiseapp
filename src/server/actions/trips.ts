@@ -40,13 +40,21 @@ export async function saveTrip(
       parsePlaceGeo(formData, "destination"),
     ),
   };
+  if (person_ids.length === 0)
+    return fail("Mindestens eine Person wählen, die mitreist.");
+  // Mitplanen geht auch ohne Mitreisen (z. B. Reise nur der Kinder), aber nur für Eltern.
   const { data: persons } = await supabase
     .from("person")
-    .select("id")
+    .select("id, kind")
     .eq("household_id", me.householdId)
-    .in("id", person_ids.length > 0 ? person_ids : [me.personId]);
-  const memberIds = new Set((persons ?? []).map((p) => p.id));
-  if (person_ids.length === 0) return fail("Mindestens eine Person wählen.");
+    .in("id", [...new Set([...person_ids, ...planner_ids])]);
+  const members = (persons ?? []).flatMap((p) => {
+    const travels = person_ids.includes(p.id);
+    const plans = p.kind === "parent" && planner_ids.includes(p.id);
+    return travels || plans ? [{ id: p.id, travels, plans }] : [];
+  });
+  if (!members.some((m) => m.travels))
+    return fail("Mindestens eine Person wählen, die mitreist.");
 
   let tripId: string;
   if (id) {
@@ -91,15 +99,14 @@ export async function saveTrip(
     .from("trip_member")
     .delete()
     .eq("trip_id", tripId)
-    .not("person_id", "in", `(${[...memberIds].join(",")})`);
+    .not("person_id", "in", `(${members.map((m) => m.id).join(",")})`);
   if (delError) return fail(SAVE_ERROR);
   const { error: memberError } = await supabase.from("trip_member").upsert(
-    [...memberIds].map((person_id) => ({
+    members.map((m) => ({
       trip_id: tripId,
-      person_id,
-      role: planner_ids.includes(person_id)
-        ? ("planner" as const)
-        : ("traveler" as const),
+      person_id: m.id,
+      role: m.plans ? ("planner" as const) : ("traveler" as const),
+      travels: m.travels,
     })),
   );
   if (memberError) return fail(SAVE_ERROR);

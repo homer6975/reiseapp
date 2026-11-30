@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getMe } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { TRIP_ROLES } from "@/lib/trip-labels";
+import { tripRoleLabel } from "@/lib/trip-labels";
 import { deleteTrip, saveTrip } from "@/server/actions/trips";
 import { loadPersons } from "@/server/planner/data";
 import { loadTrip } from "@/server/trips/data";
@@ -47,7 +47,7 @@ export default async function TripDetailsPage({
               />
               {m.person!.name}
               <span className="text-muted-foreground">
-                · {TRIP_ROLES[m.role]}
+                · {tripRoleLabel(m)}
               </span>
             </li>
           ))}

@@ -169,7 +169,7 @@ export async function loadTrips(
   const { data } = await supabase
     .from("trip")
     .select(
-      "id, title, status, start_date, end_date, trip_member(person_id), event(id)",
+      "id, title, status, start_date, end_date, trip_member(person_id, travels), event(id)",
     )
     .eq("household_id", householdId)
     .lte("start_date", range.end)
@@ -183,6 +183,6 @@ export async function loadTrips(
       status: t.status,
       start: t.start_date,
       end: t.end_date,
-      personIds: t.trip_member.map((m) => m.person_id),
+      personIds: t.trip_member.filter((m) => m.travels).map((m) => m.person_id),
     }));
 }

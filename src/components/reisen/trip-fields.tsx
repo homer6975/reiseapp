@@ -18,7 +18,7 @@ export function TripFields({
   /** Bei neuer Reise: wer plant mit (die angemeldete Person). */
   plannerId?: string;
 }) {
-  const member = new Map(trip?.members.map((m) => [m.personId, m.role]));
+  const member = new Map(trip?.members.map((m) => [m.personId, m]));
   return (
     <div className="space-y-4">
       {trip && <input type="hidden" name="id" value={trip.id} />}
@@ -109,7 +109,11 @@ export function TripFields({
         Auslandsreise (Reisepass, Adapter)
       </label>
       <fieldset className="space-y-1.5">
-        <legend className="text-sm font-medium">Wer ist dabei?</legend>
+        <legend className="text-sm font-medium">Wer reist mit?</legend>
+        <p className="text-xs text-muted-foreground">
+          „plant mit“ geht auch ohne Haken beim Namen, z. B. bei einer Reise nur
+          der Kinder.
+        </p>
         <ul className="space-y-1">
           {persons.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center gap-x-4">
@@ -118,7 +122,7 @@ export function TripFields({
                   type="checkbox"
                   name="person_ids"
                   value={p.id}
-                  defaultChecked={trip ? member.has(p.id) : true}
+                  defaultChecked={trip ? !!member.get(p.id)?.travels : true}
                   className="size-5"
                 />
                 {p.name}
@@ -130,7 +134,9 @@ export function TripFields({
                     name="planner_ids"
                     value={p.id}
                     defaultChecked={
-                      trip ? member.get(p.id) === "planner" : p.id === plannerId
+                      trip
+                        ? member.get(p.id)?.role === "planner"
+                        : p.id === plannerId
                     }
                     className="size-4"
                     aria-label={`${p.name} plant mit`}

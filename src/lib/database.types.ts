@@ -1291,17 +1291,20 @@ export type Database = {
         Row: {
           person_id: string;
           role: Database["public"]["Enums"]["trip_role"];
+          travels: boolean;
           trip_id: string;
         };
         ComputedFields: never;
         Insert: {
           person_id: string;
           role?: Database["public"]["Enums"]["trip_role"];
+          travels?: boolean;
           trip_id: string;
         };
         Update: {
           person_id?: string;
           role?: Database["public"]["Enums"]["trip_role"];
+          travels?: boolean;
           trip_id?: string;
         };
         Relationships: [

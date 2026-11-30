@@ -100,14 +100,14 @@ export async function addPackingItem(
   const supabase = await createClient();
   const { data: trip } = await supabase
     .from("trip")
-    .select("id, trip_member(person_id)")
+    .select("id, trip_member(person_id, travels)")
     .eq("id", item.trip_id)
     .eq("household_id", me.householdId)
     .maybeSingle();
   if (!trip) return fail("Reise nicht gefunden.");
   if (
     item.person_id &&
-    !trip.trip_member.some((m) => m.person_id === item.person_id)
+    !trip.trip_member.some((m) => m.travels && m.person_id === item.person_id)
   )
     return fail("Die Person reist nicht mit.");
 
