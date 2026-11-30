@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 
 // Lokale Supabase-Instanz (supabase start). Mailpit fängt alle Mails ab.
 export const MAILPIT_URL = process.env.MAILPIT_URL ?? "http://127.0.0.1:54324";
@@ -76,7 +77,16 @@ export async function loginWithPassword(
 ) {
   await page.goto("/login");
   await page.getByLabel("E-Mail-Adresse").fill(email);
-  await page.getByLabel("Passwort").fill(password);
+  await page.getByLabel("Passwort", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Anmelden", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");
+}
+
+// Service-Role-Client für Testdaten (Schlüssel aus .env.local bzw. CI-Umgebung).
+export function serviceDb() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key)
+    throw new Error("SUPABASE_SERVICE_ROLE_KEY fehlt für die E2E-Tests");
+  return createClient(url, key, { auth: { persistSession: false } });
 }

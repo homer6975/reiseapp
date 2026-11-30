@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 
 import {
   deleteMails,
+  HOUSEHOLD_ID,
+  serviceDb,
   extractLink,
   loginWithCode,
   loginWithPassword,
@@ -76,47 +78,67 @@ test("Kind meldet sich per Link an, Einstellungen sind 404", async ({
 test("Passwort festlegen und damit anmelden, falsches Passwort scheitert", async ({
   page,
 }) => {
-  const password = "Ostsee-Urlaub-2027";
-  await loginWithCode(page, TEST_PASSWORD_USER.email);
-  await page
-    .getByRole("link", { name: TEST_PASSWORD_USER.name, exact: true })
-    .click();
-  await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
+  const db = serviceDb();
+  await db.from("person").delete().eq("email", TEST_PASSWORD_USER.email);
+  const { error } = await db.from("person").insert({
+    household_id: HOUSEHOLD_ID,
+    display_name: TEST_PASSWORD_USER.name,
+    kind: "child",
+    email: TEST_PASSWORD_USER.email,
+  });
+  if (error) throw error;
 
-  await page.getByLabel("Neues Passwort").fill("zu-kurz");
-  await page.getByLabel("Passwort wiederholen").fill("zu-kurz");
-  await page
-    .getByLabel("Neues Passwort")
-    .evaluate((el) => el.removeAttribute("minlength"));
-  await page
-    .getByLabel("Passwort wiederholen")
-    .evaluate((el) => el.removeAttribute("minlength"));
-  await page.getByRole("button", { name: "Passwort speichern" }).click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "mindestens 10 Zeichen" }),
-  ).toBeVisible();
+  try {
+    const password = `Ostsee-${Date.now()}`;
+    await loginWithCode(page, TEST_PASSWORD_USER.email);
+    await page
+      .getByRole("link", { name: TEST_PASSWORD_USER.name, exact: true })
+      .click();
+    await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
 
-  await page.getByLabel("Neues Passwort").fill(password);
-  await page.getByLabel("Passwort wiederholen").fill(password);
-  await page.getByRole("button", { name: "Passwort speichern" }).click();
-  await expect(page.getByRole("status")).toContainText("Passwort gespeichert");
+    await page.getByLabel("Neues Passwort").fill("zu-kurz");
+    await page.getByLabel("Passwort wiederholen").fill("zu-kurz");
+    await page
+      .getByLabel("Neues Passwort")
+      .evaluate((el) => el.removeAttribute("minlength"));
+    await page
+      .getByLabel("Passwort wiederholen")
+      .evaluate((el) => el.removeAttribute("minlength"));
+    await page.getByRole("button", { name: "Passwort speichern" }).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "mindestens 10 Zeichen" }),
+    ).toBeVisible();
 
-  await page.getByRole("button", { name: "Abmelden" }).click();
-  await expect(page).toHaveURL(/\/login$/);
+    await page.getByLabel("Neues Passwort").fill(password);
+    await page.getByLabel("Passwort wiederholen").fill(password);
+    await page.getByRole("button", { name: "Passwort speichern" }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Passwort gespeichert" }),
+    ).toBeVisible();
 
-  await page.getByLabel("E-Mail-Adresse").fill(TEST_PASSWORD_USER.email);
-  await page.getByLabel("Passwort").fill("Falsches-Passwort-1");
-  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
-  await expect(
-    page
-      .getByRole("alert")
-      .filter({ hasText: "E-Mail oder Passwort stimmt nicht" }),
-  ).toBeVisible();
+    await page.getByRole("button", { name: "Abmelden" }).click();
+    await expect(
+      page.getByRole("button", { name: "Code per Mail schicken" }),
+    ).toBeVisible();
 
-  await loginWithPassword(page, TEST_PASSWORD_USER.email, password);
-  await expect(
-    page.getByRole("heading", { name: `Hallo ${TEST_PASSWORD_USER.name}!` }),
-  ).toBeVisible();
+    await page.getByLabel("E-Mail-Adresse").fill(TEST_PASSWORD_USER.email);
+    await page
+      .getByLabel("Passwort", { exact: true })
+      .fill("Falsches-Passwort-1");
+    await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+    await expect(
+      page
+        .getByRole("alert")
+        .filter({ hasText: "E-Mail oder Passwort stimmt nicht" }),
+    ).toBeVisible();
+
+    await loginWithPassword(page, TEST_PASSWORD_USER.email, password);
+    await expect(
+      page.getByRole("heading", { name: `Hallo ${TEST_PASSWORD_USER.name}!` }),
+    ).toBeVisible();
+  } finally {
+    await db.from("person").delete().eq("email", TEST_PASSWORD_USER.email);
+  }
 });
 
 test("Selbstregistrierung über die Supabase-API ist gesperrt", async () => {

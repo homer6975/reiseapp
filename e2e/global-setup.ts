@@ -27,10 +27,13 @@ export default async function globalSetup() {
     }
   }
 
+  // Die Passwort-Person legt ihr Test selbst an und räumt sie wieder weg,
+  // damit sie andere Tests (z. B. Trikots je Kind) nicht stört.
+  await db.from("person").delete().eq("email", TEST_PASSWORD_USER.email);
+
   for (const [p, kind] of [
     [TEST_PARENT, "parent"],
     [TEST_CHILD, "child"],
-    [TEST_PASSWORD_USER, "child"],
   ] as const) {
     await db.from("person").delete().eq("email", p.email);
     const { error } = await db.from("person").insert({
