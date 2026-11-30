@@ -3,7 +3,7 @@ import "server-only";
 import type { ConflictEvent, LeaveStatus, SchoolStatus } from "@/lib/conflicts";
 import type { DateRange, HolidayCalendar } from "@/lib/dates";
 import type { Me } from "@/lib/auth";
-import type { EventKind } from "@/lib/planner-labels";
+import { needsLeave, type EventKind } from "@/lib/planner-labels";
 import { createClient } from "@/lib/supabase/server";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -136,7 +136,7 @@ export async function loadEvents(
     })),
     leave: me.isParent
       ? leaveRows
-          .filter((l) => l.event_id === e.id)
+          .filter((l) => l.event_id === e.id && needsLeave(e.kind))
           .map((l) => ({
             personId: l.person_id,
             name: nameOf(l.person_id),

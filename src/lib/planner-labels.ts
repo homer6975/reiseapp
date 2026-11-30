@@ -9,6 +9,11 @@ export const EVENT_KINDS = {
 } as const;
 export type EventKind = keyof typeof EVENT_KINDS;
 
+// Für Dienstreisen braucht niemand Urlaub (Markus, 30.11.2026).
+export function needsLeave(kind: EventKind): boolean {
+  return kind !== "business_trip";
+}
+
 export const SCHOOL_STATUS = {
   not_needed: "nicht nötig",
   to_request: "zu beantragen",

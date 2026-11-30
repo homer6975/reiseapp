@@ -12,6 +12,7 @@ import {
   parseEventForm,
   schoolRowSchema,
 } from "@/lib/schemas/event";
+import { needsLeave, type EventKind } from "@/lib/planner-labels";
 import { createClient } from "@/lib/supabase/server";
 import { ensureTripFolder } from "@/server/documents/folders";
 import { generatePackingList } from "@/server/packing/generate";
@@ -46,13 +47,15 @@ export async function saveEvent(
     if (!id.success) return fail("Ungültiger Termin.");
     const { data: before } = await supabase
       .from("event")
-      .select("start_date, end_date")
+      .select("start_date, end_date, kind")
       .eq("id", id.data)
       .single();
     if (!before) return fail("Termin nicht gefunden.");
     datesChanged =
       before.start_date !== fields.start_date ||
-      before.end_date !== fields.end_date;
+      before.end_date !== fields.end_date ||
+      // Wechsel von/zu Dienstreise: Urlaub neu vorschlagen bzw. entfernen
+      needsLeave(before.kind) !== needsLeave(fields.kind);
     const { error } = await supabase
       .from("event")
       .update(fields)
@@ -78,6 +81,7 @@ export async function saveEvent(
     {
       start: fields.start_date,
       end: fields.end_date,
+      kind: fields.kind,
       recomputeAll: datesChanged,
     },
   );
@@ -93,7 +97,7 @@ async function syncEventPersons(
   householdId: string,
   eventId: string,
   personIds: string[],
-  opts: { start: string; end: string; recomputeAll: boolean },
+  opts: { start: string; end: string; kind: EventKind; recomputeAll: boolean },
 ): Promise<string | null> {
   const range = { start: opts.start, end: opts.end };
   const [persons, holidays, { data: existing }, { data: existingLeave }] =
@@ -126,6 +130,15 @@ async function syncEventPersons(
     if (error) return SAVE_ERROR;
   }
 
+  const withLeave = needsLeave(opts.kind);
+  if (!withLeave && (existingLeave ?? []).length > 0) {
+    const { error } = await supabase
+      .from("event_person_leave")
+      .delete()
+      .eq("event_id", eventId);
+    if (error) return SAVE_ERROR;
+  }
+
   for (const p of selected) {
     const before = existing?.find((ep) => ep.person_id === p.id);
     if (before && !opts.recomputeAll) continue;
@@ -151,6 +164,7 @@ async function syncEventPersons(
         .from("event_person")
         .upsert({ event_id: eventId, person_id: p.id, school_days: 0 });
       if (error) return SAVE_ERROR;
+      if (!withLeave) continue;
       const days = workDays(range, holidays.publicHolidays);
       const leaveBefore = existingLeave?.find((l) => l.person_id === p.id);
       const status =
@@ -347,7 +361,12 @@ export async function createEventFromTrip(
     me.householdId,
     event.id,
     trip.trip_member.map((m) => m.person_id),
-    { start: trip.start_date, end: trip.end_date, recomputeAll: true },
+    {
+      start: trip.start_date,
+      end: trip.end_date,
+      kind: kind.data,
+      recomputeAll: true,
+    },
   );
   if (personError) return fail(personError);
 
