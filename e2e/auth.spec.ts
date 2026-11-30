@@ -4,6 +4,7 @@ import {
   deleteMails,
   extractLink,
   loginWithCode,
+  loginWithPassword,
   TEST_CHILD,
   TEST_PARENT,
   waitForMail,
@@ -19,7 +20,7 @@ test("unbekannte Adresse bekommt keine Mail", async ({ page }) => {
   await deleteMails(stranger);
   await page.goto("/login");
   await page.getByLabel("E-Mail-Adresse").fill(stranger);
-  await page.getByRole("button", { name: "Anmeldelink schicken" }).click();
+  await page.getByRole("button", { name: "Code per Mail schicken" }).click();
   await expect(page.getByLabel("Code aus der Mail")).toBeVisible();
   await page.waitForTimeout(1000);
   const res = await fetch(
@@ -53,7 +54,7 @@ test("Kind meldet sich per Link an, Einstellungen sind 404", async ({
   await deleteMails(TEST_CHILD.email);
   await page.goto("/login");
   await page.getByLabel("E-Mail-Adresse").fill(TEST_CHILD.email);
-  await page.getByRole("button", { name: "Anmeldelink schicken" }).click();
+  await page.getByRole("button", { name: "Code per Mail schicken" }).click();
   await expect(page.getByLabel("Code aus der Mail")).toBeVisible();
   const link = new URL(extractLink(await waitForMail(TEST_CHILD.email)));
   await page.goto(link.pathname + link.search);
@@ -69,4 +70,59 @@ test("Kind meldet sich per Link an, Einstellungen sind 404", async ({
   expect(res?.status()).toBe(404);
   const res2 = await page.goto("/einstellungen/personen");
   expect(res2?.status()).toBe(404);
+});
+
+test("Passwort festlegen und damit anmelden, falsches Passwort scheitert", async ({
+  page,
+}) => {
+  const password = "Ostsee-Urlaub-2027";
+  await loginWithCode(page, TEST_CHILD.email);
+  await page.getByRole("link", { name: TEST_CHILD.name, exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Konto" })).toBeVisible();
+
+  await page.getByLabel("Neues Passwort").fill("zu-kurz");
+  await page.getByLabel("Passwort wiederholen").fill("zu-kurz");
+  await page
+    .getByLabel("Neues Passwort")
+    .evaluate((el) => el.removeAttribute("minlength"));
+  await page
+    .getByLabel("Passwort wiederholen")
+    .evaluate((el) => el.removeAttribute("minlength"));
+  await page.getByRole("button", { name: "Passwort speichern" }).click();
+  await expect(page.getByRole("alert")).toContainText("mindestens 10 Zeichen");
+
+  await page.getByLabel("Neues Passwort").fill(password);
+  await page.getByLabel("Passwort wiederholen").fill(password);
+  await page.getByRole("button", { name: "Passwort speichern" }).click();
+  await expect(page.getByRole("status")).toContainText("Passwort gespeichert");
+
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await page.getByLabel("E-Mail-Adresse").fill(TEST_CHILD.email);
+  await page.getByLabel("Passwort").fill("Falsches-Passwort-1");
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "E-Mail oder Passwort stimmt nicht",
+  );
+
+  await loginWithPassword(page, TEST_CHILD.email, password);
+  await expect(
+    page.getByRole("heading", { name: `Hallo ${TEST_CHILD.name}!` }),
+  ).toBeVisible();
+});
+
+test("Selbstregistrierung über die Supabase-API ist gesperrt", async () => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  test.skip(!anonKey, "NEXT_PUBLIC_SUPABASE_ANON_KEY fehlt");
+  const res = await fetch(`${url}/auth/v1/signup`, {
+    method: "POST",
+    headers: { apikey: anonKey!, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: "fremd-signup@example.test",
+      password: "Fremdes-Passwort-123",
+    }),
+  });
+  expect(res.ok).toBe(false);
 });

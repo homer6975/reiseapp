@@ -55,10 +55,22 @@ export async function loginWithCode(page: Page, email: string) {
   await deleteMails(email);
   await page.goto("/login");
   await page.getByLabel("E-Mail-Adresse").fill(email);
-  await page.getByRole("button", { name: "Anmeldelink schicken" }).click();
+  await page.getByRole("button", { name: "Code per Mail schicken" }).click();
   await expect(page.getByLabel("Code aus der Mail")).toBeVisible();
   const code = extractCode(await waitForMail(email));
   await page.getByLabel("Code aus der Mail").fill(code);
   await page.getByRole("button", { name: "Anmelden" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+}
+
+export async function loginWithPassword(
+  page: Page,
+  email: string,
+  password: string,
+) {
+  await page.goto("/login");
+  await page.getByLabel("E-Mail-Adresse").fill(email);
+  await page.getByLabel("Passwort").fill(password);
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
   await page.waitForURL((url) => url.pathname === "/");
 }

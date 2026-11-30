@@ -3,10 +3,8 @@
 import { randomBytes } from "node:crypto";
 
 import { revalidatePath } from "next/cache";
-import { createClient as createPlainClient } from "@supabase/supabase-js";
 
 import { requireParent } from "@/lib/auth";
-import { supabaseAnonKey, supabaseUrl } from "@/lib/env";
 import { fail, ok, zodMessage, type FormState } from "@/lib/form-state";
 import { parsePackingTemplateForm } from "@/lib/schemas/packing-template";
 import { parsePlaceGeo } from "@/lib/schemas/day-item";
@@ -21,6 +19,7 @@ import {
   vehicleSchema,
 } from "@/lib/schemas/settings";
 import { createClient } from "@/lib/supabase/server";
+import { sendLoginCode } from "@/server/auth/login-code";
 import { importHolidays } from "@/server/holidays/import";
 import { testConnection } from "@/server/integrations/kdrive";
 import { placeIdFor } from "@/server/places";
@@ -360,18 +359,8 @@ export async function invitePerson(
     .single();
   if (!person?.email) return fail("Diese Person hat keine E-Mail-Adresse.");
 
-  const mailer = createPlainClient(supabaseUrl(), supabaseAnonKey(), {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      flowType: "implicit",
-    },
-  });
-  const { error } = await mailer.auth.signInWithOtp({
-    email: person.email,
-    options: { shouldCreateUser: true },
-  });
-  return error
+  const sent = await sendLoginCode(person.email.trim().toLowerCase());
+  return !sent
     ? fail("Die Mail konnte gerade nicht verschickt werden.")
     : ok(`Einladung an ${person.email} verschickt.`);
 }

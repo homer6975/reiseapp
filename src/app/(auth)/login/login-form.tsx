@@ -9,7 +9,7 @@ import { login, type LoginState } from "@/server/actions/auth";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {
-    step: "email",
+    step: "password",
   });
 
   if (state.step === "code") {
@@ -18,7 +18,7 @@ export function LoginForm() {
         <p className="text-sm text-muted-foreground">
           Wenn <strong>{state.email}</strong> zu unserer Familie gehört, ist
           jetzt eine Mail unterwegs. Tippe auf den Link darin oder gib hier den
-          Code ein.
+          Code ein. Ein neues Passwort legst du danach unter „Konto“ fest.
         </p>
         <div className="space-y-2">
           <Label htmlFor="code">Code aus der Mail</Label>
@@ -55,7 +55,7 @@ export function LoginForm() {
           className="w-full"
           formNoValidate
         >
-          Andere E-Mail-Adresse
+          Zurück zur Anmeldung mit Passwort
         </Button>
       </form>
     );
@@ -69,9 +69,21 @@ export function LoginForm() {
           id="email"
           name="email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
+          defaultValue={state.email}
+          key={state.email ?? ""}
           required
-          autoFocus
+          autoFocus={!state.email}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="password">Passwort</Label>
+        <Input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus={!!state.email}
         />
       </div>
       {state.error && (
@@ -82,12 +94,27 @@ export function LoginForm() {
       <Button
         type="submit"
         name="intent"
-        value="email"
+        value="password"
         className="w-full"
         disabled={pending}
       >
-        Anmeldelink schicken
+        Anmelden
       </Button>
+      <div className="space-y-1 border-t pt-4 text-center">
+        <p className="text-sm text-muted-foreground">
+          Noch kein Passwort oder vergessen?
+        </p>
+        <Button
+          type="submit"
+          name="intent"
+          value="send-code"
+          variant="outline"
+          className="w-full"
+          disabled={pending}
+        >
+          Code per Mail schicken
+        </Button>
+      </div>
     </form>
   );
 }
