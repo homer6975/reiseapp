@@ -15,6 +15,8 @@ type Props = {
   confirm?: string;
   className?: string;
   "aria-label"?: string;
+  /** Speichern-Leiste bleibt über der unteren Navigation sichtbar (lange Formulare). */
+  stickySubmit?: boolean;
   onSuccess?: () => void;
 };
 
@@ -28,6 +30,7 @@ export function ActionForm({
   confirm,
   className,
   "aria-label": ariaLabel,
+  stickySubmit = false,
   onSuccess,
 }: Props) {
   const [state, formAction, pending] = useActionState(action, null);
@@ -53,7 +56,13 @@ export function ActionForm({
       }}
     >
       {children}
-      <div className="flex flex-wrap items-center gap-3">
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-3",
+          stickySubmit &&
+            "sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 -mb-4 rounded-b-2xl border-t bg-card/95 px-4 py-3 backdrop-blur",
+        )}
+      >
         <Button type="submit" variant={submitVariant} disabled={pending}>
           {submitLabel}
         </Button>
