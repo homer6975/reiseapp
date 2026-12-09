@@ -303,6 +303,7 @@ CALDAV_URL= / CALDAV_USER= / CALDAV_PASSWORD=
 | `/api/cron/holidays` | `0 3 1 * *` | Ferien/Feiertage BW importieren |
 | `/api/cron/fx?slot=summer` | `0 15 * * 1-5` | Kurse geplanter Ausgaben aktualisieren (17 Uhr MESZ) |
 | `/api/cron/fx?slot=winter` | `0 16 * * 1-5` | Kurse geplanter Ausgaben aktualisieren (17 Uhr MEZ) |
+| `/api/cron/trip-status` | `0 4 * * *` | Reisestatus an Stichtagen: ab erstem Reisetag „unterwegs“, nach letztem Tag „vorbei“ (nur aus geplant/gebucht/unterwegs; Ideen und Handänderung auf „vorbei“ bleiben) |
 | `/api/cron/keepalive` | `0 5 * * *` | Supabase-Gratisprojekt vor Pause schützen (1 leichte Query) |
 
 Vercel Cron kennt nur UTC. 17:00 Europe/Berlin ist im Winter 16:00 UTC, im Sommer 15:00 UTC. Deshalb gibt es für `fx` zwei Einträge (je einmal täglich, Hobby-tauglich); der Handler prüft zuerst `formatInTimeZone(now, 'Europe/Berlin', 'H') === '17'` und beendet sich sonst sofort mit `200 skipped`. Da Hobby-Crons irgendwann innerhalb der angegebenen Stunde feuern, läuft genau einer der beiden Einträge pro Tag, ganzjährig um 17:xx Ortszeit.

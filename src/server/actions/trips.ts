@@ -7,7 +7,7 @@ import { z } from "zod";
 import { requireParent } from "@/lib/auth";
 import { fail, ok, zodMessage, type FormState } from "@/lib/form-state";
 import { parsePlaceGeo } from "@/lib/schemas/day-item";
-import { parseTripForm } from "@/lib/schemas/trip";
+import { parseTripForm, tripStatusSchema } from "@/lib/schemas/trip";
 import { createClient } from "@/lib/supabase/server";
 import { ensureTripFolder } from "@/server/documents/folders";
 import { generatePackingList } from "@/server/packing/generate";
@@ -173,4 +173,27 @@ export async function setTripCover(
     : fail(
         "Kein passendes Foto gefunden. Reiseziel eintragen oder ein eigenes Bild hochladen.",
       );
+}
+
+// Nur den Status ändern (oben auf der Details-Seite, ohne das ganze Formular).
+export async function setTripStatus(
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await requireParent();
+  const id = uuid.safeParse(formData.get("id"));
+  const status = tripStatusSchema.safeParse(formData.get("status"));
+  if (!id.success) return fail("Reise nicht gefunden.");
+  if (!status.success) return fail("Status ungültig.");
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("trip")
+    .update({ status: status.data })
+    .eq("id", id.data)
+    .eq("household_id", me.householdId)
+    .select("id")
+    .maybeSingle();
+  if (error || !data) return fail(SAVE_ERROR);
+  revalidatePath("/", "layout");
+  return ok("Status gespeichert.");
 }

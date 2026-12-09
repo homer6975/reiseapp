@@ -297,3 +297,29 @@ test("Reise ohne Termin erscheint im Jahresplaner", async ({ page }) => {
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await expect(page.getByText(/Verknüpft mit/)).toBeVisible();
 });
+
+test("Status oben ändern, Speichern bleibt auf dem Handy erreichbar", async ({
+  page,
+}) => {
+  const title = `Statusreise ${Date.now().toString().slice(-6)}`;
+  await loginWithCode(page, TEST_PARENT.email);
+  await createTrip(page, title);
+  await page.goto(page.url().replace(/\/plan$/, ""));
+
+  const status = page.getByRole("form", { name: "Status ändern" });
+  await status.getByLabel("Status").selectOption("booked");
+  await status.getByRole("button", { name: "Status speichern" }).click();
+  await expect(status.getByText("Status gespeichert.")).toBeVisible();
+  await expect(page.getByText(/· gebucht$/)).toBeVisible();
+
+  // Mitten im langen Formular ist „Speichern“ schon sichtbar (klebt unten).
+  const edit = page.getByRole("form", { name: "Reise bearbeiten" });
+  await edit.getByLabel("Titel").scrollIntoViewIfNeeded();
+  await expect(
+    edit.getByRole("button", { name: "Speichern" }),
+  ).toBeInViewport();
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(edit.getByText("Gespeichert.")).toBeVisible();
+  // Bearbeiten ohne Statusfeld lässt den Status unverändert.
+  await expect(page.getByText(/· gebucht$/)).toBeVisible();
+});

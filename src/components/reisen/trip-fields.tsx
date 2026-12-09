@@ -73,19 +73,18 @@ export function TripFields({
             ))}
           </NativeSelect>
         </Field>
-        <Field label="Status" htmlFor="trip-status">
-          <NativeSelect
-            id="trip-status"
-            name="status"
-            defaultValue={trip?.status ?? "planned"}
-          >
-            {Object.entries(TRIP_STATUS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+        {/* Beim Bearbeiten hat der Status ein eigenes Formular oben (TripStatusForm). */}
+        {!trip && (
+          <Field label="Status" htmlFor="trip-status">
+            <NativeSelect id="trip-status" name="status" defaultValue="planned">
+              {Object.entries(TRIP_STATUS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+        )}
       </div>
       <ChoiceGroup
         legend="Aktivitäten"

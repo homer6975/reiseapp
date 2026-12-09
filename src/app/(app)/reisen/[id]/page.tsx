@@ -6,6 +6,7 @@ import { ActionForm } from "@/components/forms/action-form";
 import { CoverEditor } from "@/components/reisen/cover-editor";
 import { TripEventCard } from "@/components/reisen/trip-event-card";
 import { TripFields } from "@/components/reisen/trip-fields";
+import { TripStatusForm } from "@/components/reisen/trip-status-form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getMe } from "@/lib/auth";
@@ -35,6 +36,11 @@ export default async function TripDetailsPage({
 
   return (
     <div className="space-y-4">
+      {me.isParent && (
+        <Card>
+          <TripStatusForm tripId={trip.id} status={trip.status} />
+        </Card>
+      )}
       <Card className="space-y-2">
         <h2 className="font-semibold">Teilnehmende</h2>
         <ul className="space-y-1 text-sm">
@@ -98,6 +104,7 @@ export default async function TripDetailsPage({
               action={saveTrip}
               submitLabel="Speichern"
               aria-label="Reise bearbeiten"
+              stickySubmit
             >
               <TripFields persons={persons} trip={trip} />
             </ActionForm>
