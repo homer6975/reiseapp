@@ -157,7 +157,7 @@ function bookingMail(filename: string) {
   const pdfB64 = Buffer.from("%PDF-1.4\n% hotel\n").toString("base64");
   const eml = [
     `From: ${TEST_PARENT.email}`,
-    "To: reise@example.test",
+    "To: buchung@example.test",
     "Subject: WG: Ihre Buchung im Hotel Fontana",
     `Message-ID: <${Date.now()}@example.test>`,
     "MIME-Version: 1.0",
