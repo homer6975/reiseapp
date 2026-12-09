@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { Inbox, Plus } from "lucide-react";
 
 import { buttonVariants } from "@/components/ui/button";
+import { OPEN_STATUSES } from "@/lib/import-labels";
 import { CoverThumb } from "@/components/reisen/trip-cover";
 import { Card } from "@/components/ui/card";
 import { getMe } from "@/lib/auth";
@@ -20,6 +21,14 @@ export default async function TripsPage() {
   const today = todayInBerlin();
   const supabase = await createClient();
   const trips = await loadTrips(supabase, me.householdId);
+  // Offene Buchungen aus dem Import (nur Eltern sehen inbound_email, RLS).
+  const { count: openImports } = me.isParent
+    ? await supabase
+        .from("inbound_email")
+        .select("id", { count: "exact", head: true })
+        .eq("household_id", me.householdId)
+        .in("status", OPEN_STATUSES)
+    : { count: 0 };
 
   const ideas = trips.filter((t) => t.status === "idea");
   const upcoming = trips.filter(
@@ -34,10 +43,24 @@ export default async function TripsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Reisen</h1>
         {me.isParent && (
-          <Link href="/reisen/neu" className={buttonVariants()}>
-            <Plus aria-hidden />
-            Reise
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/import"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              <Inbox aria-hidden />
+              Import
+              {openImports ? (
+                <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
+                  {openImports}
+                </span>
+              ) : null}
+            </Link>
+            <Link href="/reisen/neu" className={buttonVariants()}>
+              <Plus aria-hidden />
+              Reise
+            </Link>
+          </div>
         )}
       </div>
       {trips.length === 0 && (

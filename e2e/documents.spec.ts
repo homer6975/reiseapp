@@ -106,6 +106,79 @@ test("Reiseordner, Upload und Kinder-Filter mit kDrive", async ({
     (await child.request.get(`/api/kdrive/file/${ticket.id}`)).status(),
   ).toBe(200);
 
+  // Buchungsimport: Mail mit PDF hochladen → Vorschlag prüfen → Eintrag + Dokument
+  await page.goto("/import");
+  const importForm = page.getByRole("form", { name: "Buchung hochladen" });
+  await importForm
+    .getByLabel(/Mail \(\.eml\) oder PDF/)
+    .setInputFiles(bookingMail("hotel.pdf"));
+  await importForm
+    .getByRole("button", { name: "Hochladen und erkennen" })
+    .click();
+  await expect(page).toHaveURL(/\/import\/[0-9a-f-]+$/);
+  // Passende Reise ist vorgewählt; frühere Testläufe haben gleich datierte Reisen.
+  await expect(page.getByLabel("Gehört zu")).toHaveValue(/.+/);
+  const tripOption = await page
+    .getByRole("option", { name: new RegExp(title) })
+    .getAttribute("value");
+  await page.getByLabel("Gehört zu").selectOption(tripOption!);
+  await expect(page.getByText("Hotelbuchung in Rom.")).toBeVisible();
+  await page.getByRole("button", { name: "Prüfen und übernehmen" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Titel")).toHaveValue("Hotel Fontana");
+  await expect(dialog.getByLabel("Nächte")).toHaveValue("2");
+  await expect(dialog.getByLabel("Buchungsnummer")).toHaveValue("HF-4711");
+  await dialog.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("übernommen")).toBeVisible();
+
+  files = await fakeFiles();
+  const unterkunft = files.find(
+    (f) => f.name === "Unterkunft" && f.parent_id === tripDir!.id,
+  )!;
+  expect(
+    files.find((f) => f.name === "hotel.pdf" && f.parent_id === unterkunft.id),
+  ).toBeTruthy();
+  await page.goto(docsUrl);
+  await expect(page.getByRole("link", { name: "hotel.pdf" })).toBeVisible();
+  await page.goto(docsUrl.replace(/dokumente.*$/, "plan"));
+  await expect(page.getByText("Hotel Fontana").first()).toBeVisible();
+
+  // Kind sieht den Import nicht
+  expect((await child.goto("/import"))?.status()).toBe(404);
+
   await parentCtx.close();
   await childCtx.close();
 });
+
+/** Weitergeleitete Buchungsmail (.eml) mit PDF-Anhang. */
+function bookingMail(filename: string) {
+  const boundary = "b1";
+  const pdfB64 = Buffer.from("%PDF-1.4\n% hotel\n").toString("base64");
+  const eml = [
+    `From: ${TEST_PARENT.email}`,
+    "To: reise@example.test",
+    "Subject: WG: Ihre Buchung im Hotel Fontana",
+    `Message-ID: <${Date.now()}@example.test>`,
+    "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${boundary}"`,
+    "",
+    `--${boundary}`,
+    "Content-Type: text/plain; charset=utf-8",
+    "",
+    "Buchung HF-4711, 10.-12.09.2027, Hotel Fontana, Rom.",
+    `--${boundary}`,
+    `Content-Type: application/pdf; name="${filename}"`,
+    `Content-Disposition: attachment; filename="${filename}"`,
+    "Content-Transfer-Encoding: base64",
+    "",
+    pdfB64,
+    `--${boundary}--`,
+    "",
+  ].join("\r\n");
+  return {
+    name: "buchung.eml",
+    mimeType: "message/rfc822",
+    buffer: Buffer.from(eml),
+  };
+}

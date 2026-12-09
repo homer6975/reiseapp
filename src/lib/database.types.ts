@@ -736,15 +736,79 @@ export type Database = {
           },
         ];
       };
+      inbound_attachment: {
+        Row: {
+          content_b64: string | null;
+          created_at: string;
+          document_link_id: string | null;
+          filename: string;
+          household_id: string;
+          id: string;
+          inbound_email_id: string;
+          mime_type: string;
+          size_bytes: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          content_b64?: string | null;
+          created_at?: string;
+          document_link_id?: string | null;
+          filename: string;
+          household_id: string;
+          id?: string;
+          inbound_email_id: string;
+          mime_type: string;
+          size_bytes: number;
+        };
+        Update: {
+          content_b64?: string | null;
+          created_at?: string;
+          document_link_id?: string | null;
+          filename?: string;
+          household_id?: string;
+          id?: string;
+          inbound_email_id?: string;
+          mime_type?: string;
+          size_bytes?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "inbound_attachment_document_link_id_fkey";
+            columns: ["document_link_id"];
+            isOneToOne: false;
+            referencedRelation: "document_link";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inbound_attachment_household_id_fkey";
+            columns: ["household_id"];
+            isOneToOne: false;
+            referencedRelation: "household";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "inbound_attachment_inbound_email_id_fkey";
+            columns: ["inbound_email_id"];
+            isOneToOne: false;
+            referencedRelation: "inbound_email";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       inbound_email: {
         Row: {
           body_text: string | null;
+          created_by: string | null;
           error: string | null;
           from_address: string | null;
           household_id: string;
           id: string;
+          label: string | null;
+          message_id: string | null;
           parsed: Json | null;
+          parsed_at: string | null;
           received_at: string;
+          source: string;
           status: Database["public"]["Enums"]["inbound_status"];
           subject: string | null;
           trip_id: string | null;
@@ -752,29 +816,46 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           body_text?: string | null;
+          created_by?: string | null;
           error?: string | null;
           from_address?: string | null;
           household_id: string;
           id?: string;
+          label?: string | null;
+          message_id?: string | null;
           parsed?: Json | null;
+          parsed_at?: string | null;
           received_at?: string;
+          source?: string;
           status?: Database["public"]["Enums"]["inbound_status"];
           subject?: string | null;
           trip_id?: string | null;
         };
         Update: {
           body_text?: string | null;
+          created_by?: string | null;
           error?: string | null;
           from_address?: string | null;
           household_id?: string;
           id?: string;
+          label?: string | null;
+          message_id?: string | null;
           parsed?: Json | null;
+          parsed_at?: string | null;
           received_at?: string;
+          source?: string;
           status?: Database["public"]["Enums"]["inbound_status"];
           subject?: string | null;
           trip_id?: string | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "inbound_email_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "person";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "inbound_email_household_id_fkey";
             columns: ["household_id"];

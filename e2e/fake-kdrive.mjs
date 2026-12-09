@@ -1,4 +1,4 @@
-// Minimaler Fake der kDrive-, Frankfurter- und Wikimedia-API für E2E-Tests (nur die Endpunkte aus src/server/integrations/kdrive.ts).
+// Minimaler Fake der kDrive-, Frankfurter-, Wikimedia- und Claude-API für E2E-Tests (nur die Endpunkte aus src/server/integrations/kdrive.ts).
 import { createServer } from "node:http";
 
 const port = Number(process.env.FAKE_KDRIVE_PORT ?? 3199);
@@ -93,6 +93,67 @@ createServer(async (req, res) => {
   if (["/wikipedia", "/wikidata", "/commons", "/upload/nyhavn.png"].includes(p))
     return wikimedia(res, p, url);
   if (p === "/__files") return ok(res, [...files.values()]);
+  // Fake-Claude-API für den Buchungsimport: erkennt immer dasselbe Hotel.
+  if (p === "/v1/messages" && req.method === "POST") {
+    const key =
+      req.headers["x-api-key"] ??
+      req.headers.authorization?.replace(/^Bearer /, "");
+    if (key !== "test-anthropic-key")
+      return json(res, 401, {
+        type: "error",
+        error: { type: "authentication_error", message: "invalid x-api-key" },
+      });
+    await body(req);
+    const extraction = {
+      isBooking: true,
+      summary: "Hotelbuchung in Rom.",
+      items: [
+        {
+          kind: "lodging",
+          title: "Hotel Fontana",
+          startDate: "2027-09-10",
+          startTime: null,
+          endDate: "2027-09-12",
+          endTime: null,
+          timeZone: "Europe/Rome",
+          endTimeZone: null,
+          placeName: "Hotel Fontana, Rom",
+          endPlaceName: null,
+          bookingRef: "HF-4711",
+          url: null,
+          airline: null,
+          flightNo: null,
+          fromIata: null,
+          toIata: null,
+          terminalDep: null,
+          terminalArr: null,
+          seats: [],
+          baggage: null,
+          transportMode: null,
+          provider: null,
+          pickup: null,
+          dropoff: null,
+          checkIn: "15:00",
+          checkOut: "10:00",
+          phone: null,
+          breakfast: true,
+          pitch: null,
+          notes: null,
+        },
+      ],
+      attachments: [{ filename: "hotel.pdf", docType: "booking" }],
+    };
+    return json(res, 200, {
+      id: "msg_fake",
+      type: "message",
+      role: "assistant",
+      model: "claude-opus-5-5",
+      content: [{ type: "text", text: JSON.stringify(extraction) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 10, output_tokens: 10 },
+    });
+  }
   // Kartenstil ohne Kacheln (OpenFreeMap ist aus der Testumgebung nicht erreichbar)
   if (p === "/style.json")
     return json(res, 200, {

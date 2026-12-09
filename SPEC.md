@@ -291,9 +291,9 @@ KDRIVE_DRIVE_ID=
 ORS_API_KEY=
 MAP_STYLE_URL=                    # Kachel-Style (§6.7), Server, leer = OpenFreeMap „liberty“
 APP_BASE_URL=
+IMAP_HOST= / IMAP_PORT= / IMAP_USER= / IMAP_PASSWORD= / IMAP_FOLDER=   # Buchungsimport (RP-07)
+ANTHROPIC_API_KEY=                # Buchungserkennung (RP-07)
 # v2
-ANTHROPIC_API_KEY=
-INBOUND_EMAIL_SECRET=
 CALDAV_URL= / CALDAV_USER= / CALDAV_PASSWORD=
 ```
 
@@ -377,7 +377,7 @@ Integrationen werfen typisierte Fehler; UI zeigt Toast + Retry. Keine personenbe
 
 | Feature | Umsetzungsidee |
 | --- | --- |
-| Buchungsimport (RP-07) | Eingehende Mail (Inbound-Webhook eines Mail-Dienstes) → `inbound_email` → Claude API mit JSON-Schema (Flug/Hotel/Mietwagen/Campingplatz) → Vorschlag zur Bestätigung → `day_item` + Beleg nach kDrive |
+| Buchungsimport (RP-07) | **Umgesetzt (Dez. 2026):** Weiterleitung an eigenes Infomaniak-Postfach → IMAP-Abruf (beim Öffnen von `/import`, Button, Cron täglich) oder Upload .eml/.pdf → nur Absender aus `person.email` → `inbound_email` + `inbound_attachment` → Claude API (structured output) → Vorschlag im Eintragsformular bestätigen → `day_item`; PDF-Anhänge nach kDrive (Unterordner je Typ) + `document_link`. Ohne Treffer: von Hand zuordnen und beschriften |
 | Kalender-Import `#reise` (JP-11) | Cron liest CalDAV (tsdav), nur Termine mit Titel-Präfix `#reise`; Präfix entfernen; Upsert über `event.calendar_uid`; nie zurückschreiben |
 | Urlaubskonto (JP-07) | Auswertung aus `leave_balance` + `event_person_leave.leave_days` je Urlaubsjahr |
 | Reisehinweise AA (RF-01) | Cron `https://www.auswaertiges-amt.de/opendata/travelwarning` → `country_info`; Quelle + Stand anzeigen (Nutzungsbedingung) |
