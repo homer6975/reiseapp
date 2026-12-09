@@ -8,6 +8,8 @@ const PUBLIC_PATHS = ["/login", "/auth/", "/api/cron/", "/api/ics/"];
 const PARENT_ONLY = [
   /^\/einstellungen(\/|$)/,
   /^\/reisen\/[^/]+\/kosten(\/|$)/,
+  /^\/import(\/|$)/,
+  /^\/api\/import(\/|$)/,
   /^\/jahr\/termin\/neu$/,
   /^\/reisen\/neu$/,
 ];

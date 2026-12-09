@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import type { ItemPrefill } from "@/lib/booking-import";
+import type { FormState } from "@/lib/form-state";
 import { formatDayShort } from "@/lib/format";
 import { MULTI_DAY_KINDS, type ItemKind } from "@/lib/schemas/day-item";
 import {
@@ -25,7 +27,18 @@ import type { PlanItem } from "@/server/trips/data";
 import { DrivePlanner, type AppliedDrive } from "./drive-planner";
 import { PlaceInput } from "./place-input";
 
-export type EditTarget = { item?: PlanItem; day: string | null } | null;
+export type EditTarget = {
+  item?: PlanItem;
+  day: string | null;
+  /** Vorbelegung eines neuen Eintrags (z. B. aus dem Buchungsimport). */
+  prefill?: ItemPrefill;
+  /** Abweichende Speicher-Aktion samt Zusatzfeldern (Buchungsimport). */
+  save?: {
+    action: (prev: FormState, formData: FormData) => Promise<FormState>;
+    hidden: Record<string, string>;
+    submitLabel: string;
+  };
+} | null;
 
 type Geo = NonNullable<PlanItem["place"]>;
 type NamedPlace = { name: string; geo: Geo | null };
@@ -57,7 +70,10 @@ export function ItemDialog({
           title={target.item ? "Eintrag bearbeiten" : "Neuer Eintrag"}
         >
           <ItemForm
-            key={target.item?.id ?? `new-${target.day}`}
+            key={
+              target.item?.id ??
+              `new-${target.day}-${JSON.stringify(target.save?.hidden ?? {})}`
+            }
             tripId={tripId}
             days={days}
             target={target}
@@ -84,38 +100,41 @@ function ItemForm({
   onDone: () => void;
 }) {
   const item = target.item;
-  const d = item?.details ?? {};
+  // Vorbelegung: bestehender Eintrag oder Vorschlag; `item` allein steht für „bearbeiten“.
+  const init: (ItemPrefill & Partial<PlanItem>) | undefined =
+    item ?? target.prefill;
+  const d = init?.details ?? {};
   const s = (k: string) => (typeof d[k] === "string" ? (d[k] as string) : "");
-  const [kind, setKind] = useState<ItemKind>(item?.kind ?? "activity");
-  const startTz = item?.tz ?? DEFAULT_TZ;
-  const endTzInitial = item?.end_tz ?? startTz;
+  const [kind, setKind] = useState<ItemKind>(init?.kind ?? "activity");
+  const startTz = init?.tz ?? DEFAULT_TZ;
+  const endTzInitial = init?.end_tz ?? startTz;
   const [tz, setTz] = useState(startTz);
   const [endTz, setEndTz] = useState(endTzInitial);
   const multiDay = MULTI_DAY_KINDS.includes(kind);
   const travel = kind === "flight" || kind === "transport";
 
-  const [day, setDay] = useState(item ? (item.day ?? "") : (target.day ?? ""));
+  const [day, setDay] = useState(init ? (init.day ?? "") : (target.day ?? ""));
   const [startTime, setStartTime] = useState(
-    item?.start_at ? localTime(item.start_at, startTz) : "",
+    init?.start_at ? localTime(init.start_at, startTz) : "",
   );
   const [endDate, setEndDate] = useState(
-    item?.end_at ? localDate(item.end_at, endTzInitial) : "",
+    init?.end_at ? localDate(init.end_at, endTzInitial) : "",
   );
   const [endTime, setEndTime] = useState(
-    item?.end_at ? localTime(item.end_at, endTzInitial) : "",
+    init?.end_at ? localTime(init.end_at, endTzInitial) : "",
   );
   const [mode, setMode] = useState(s("mode") || "car");
   const driving = kind === "transport" && (mode === "car" || mode === "rental");
 
   // Fahrt: Start (place) und Ziel (end_place). Neue Fahrten starten zu Hause.
   const [from, setFrom] = useState<NamedPlace>(
-    item
-      ? { name: item.placeName ?? "", geo: item.place }
+    init?.placeName || item
+      ? { name: init?.placeName ?? "", geo: init?.place ?? null }
       : { name: home?.name ?? "", geo: home?.geo ?? null },
   );
   const [to, setTo] = useState<NamedPlace>({
-    name: item?.endPlaceName ?? "",
-    geo: item?.endPlace ?? null,
+    name: init?.endPlaceName ?? "",
+    geo: init?.endPlace ?? null,
   });
   // Erhöhen erzwingt neue Vorbelegung der Ortsfelder (Tauschen, „Zuhause“).
   const [placeKey, setPlaceKey] = useState(0);
@@ -328,7 +347,7 @@ function ItemForm({
               type="number"
               min={1}
               max={60}
-              defaultValue={item ? Math.max(1, item.span_days - 1) : 1}
+              defaultValue={init ? Math.max(1, init.span_days - 1) : 1}
             />
           </Field>
           {text("checkIn", "Check-in", { type: "time" })}
@@ -378,13 +397,18 @@ function ItemForm({
   return (
     <div className="space-y-4">
       <ActionForm
-        action={saveDayItem}
-        submitLabel={item ? "Speichern" : "Eintragen"}
+        action={target.save?.action ?? saveDayItem}
+        submitLabel={
+          target.save?.submitLabel ?? (item ? "Speichern" : "Eintragen")
+        }
         aria-label={item ? "Eintrag bearbeiten" : "Neuer Eintrag"}
         onSuccess={onDone}
       >
         <input type="hidden" name="trip_id" value={tripId} />
         {item && <input type="hidden" name="id" value={item.id} />}
+        {Object.entries(target.save?.hidden ?? {}).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         <datalist id="tz-list">
           {ZONES.map((z) => (
             <option key={z} value={z} />
@@ -424,7 +448,7 @@ function ItemForm({
             <Input
               id="f-title"
               name="title"
-              defaultValue={item?.title}
+              defaultValue={init?.title}
               required
             />
           </Field>
@@ -489,8 +513,8 @@ function ItemForm({
             <Field label="Ort" htmlFor="f-place">
               <PlaceInput
                 id="f-place"
-                defaultName={item?.placeName ?? ""}
-                defaultGeo={item?.place ?? null}
+                defaultName={init?.placeName ?? ""}
+                defaultGeo={init?.place ?? null}
               />
             </Field>
           )}
@@ -498,7 +522,7 @@ function ItemForm({
             <Input
               id="f-booking"
               name="booking_ref"
-              defaultValue={item?.booking_ref ?? ""}
+              defaultValue={init?.booking_ref ?? ""}
             />
           </Field>
           <Field label="Link" htmlFor="f-url" className="sm:col-span-2">
@@ -506,7 +530,7 @@ function ItemForm({
               id="f-url"
               name="url"
               type="url"
-              defaultValue={item?.url ?? ""}
+              defaultValue={init?.url ?? ""}
             />
           </Field>
         </div>

@@ -1,6 +1,6 @@
 -- RLS-Smoke-Test (lokal: psql gegen `supabase start`-DB, als postgres ausführen)
 -- Erwartung: Eltern sehen Ausgaben, Kind sieht 0; Kind darf nur `checked` ändern; Kind sieht keine Versicherung;
--- Kind sieht keine Urlaubstage der Eltern; Kind stimmt nur für sich selbst ab.
+-- Kind sieht keine Urlaubstage der Eltern; Kind stimmt nur für sich selbst ab; Buchungsimport nur Eltern.
 begin;
 insert into auth.users (id) values ('00000000-0000-0000-0000-00000000000a'),('00000000-0000-0000-0000-00000000000b');
 insert into household(id,name) values ('11111111-1111-1111-1111-111111111111','Test');
@@ -24,9 +24,16 @@ insert into leave_balance(person_id,year,period_start,period_end,entitlement_day
 insert into poll(id,trip_id,question) values ('55555555-5555-5555-5555-555555555555','22222222-2222-2222-2222-222222222222','Freizeitpark?');
 insert into poll_option(id,poll_id,label) values ('66666666-6666-6666-6666-666666666666','55555555-5555-5555-5555-555555555555','Ja');
 insert into vote(poll_option_id,person_id,value) values ('66666666-6666-6666-6666-666666666666','33333333-3333-3333-3333-33333333333a',1);
+-- Buchungsimport (Mail + Anhang)
+insert into inbound_email(id,household_id,subject) values ('77777777-7777-7777-7777-777777777777','11111111-1111-1111-1111-111111111111','Hotel');
+insert into inbound_attachment(inbound_email_id,household_id,filename,mime_type,size_bytes) values ('77777777-7777-7777-7777-777777777777','11111111-1111-1111-1111-111111111111','a.pdf','application/pdf',1);
 
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin assert (select count(*) from inbound_email) = 1, 'parent must see imports'; end $$;
+do $$ begin assert (select count(*) from inbound_attachment) = 1, 'parent must see import attachments'; end $$;
+update inbound_email set label = 'Hotel Rom';
+do $$ begin assert (select label from inbound_email) = 'Hotel Rom', 'parent may label imports'; end $$;
 do $$ begin assert (select count(*) from expense) = 1, 'parent must see expense'; end $$;
 do $$ begin assert (select count(*) from energy_price) = 1, 'parent must see energy prices'; end $$;
 do $$ begin assert (select count(*) from event_person_leave) = 1, 'parent must see leave days'; end $$;
@@ -37,6 +44,14 @@ do $$ begin assert (select count(*) from expense) = 0, 'child must not see expen
 do $$ begin assert (select count(*) from budget_line) = 0, 'child must not see budget'; end $$;
 do $$ begin assert (select count(*) from energy_price) = 0, 'child must not see energy prices'; end $$;
 do $$ begin assert (select count(*) from document_link) = 0, 'child must not see insurance'; end $$;
+do $$ begin assert (select count(*) from inbound_email) = 0, 'child must not see imports'; end $$;
+do $$ begin assert (select count(*) from inbound_attachment) = 0, 'child must not see import attachments'; end $$;
+do $$ begin
+  begin
+    insert into inbound_email(household_id,subject) values ('11111111-1111-1111-1111-111111111111','x');
+    raise exception 'FAIL: child created import';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
 update packing_item set checked = true;
 do $$ begin assert (select bool_and(checked) from packing_item where person_id is null), 'child may check shared items'; end $$;
 do $$ begin assert not (select checked from packing_item where name = 'Laptop'), 'child must not check items of others'; end $$;
