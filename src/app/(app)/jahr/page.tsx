@@ -168,10 +168,43 @@ export default async function YearPage({ searchParams }: PageProps<"/jahr">) {
         </p>
       )}
 
-      <ConflictList
-        conflicts={conflicts}
-        titles={Object.fromEntries(events.map((e) => [e.id, e.title]))}
-      />
+      <div className="space-y-2">
+        <h2 className="font-semibold">Termine</h2>
+        {events.length === 0 ? (
+          <p className="text-muted-foreground">
+            Keine Termine in diesem Zeitraum.
+          </p>
+        ) : (
+          <ul className="divide-y rounded-xl border">
+            {events.map((e) => (
+              <li key={e.id}>
+                <Link
+                  href={`/jahr/termin/${e.id}`}
+                  className="flex items-center gap-3 px-4 py-3 hover:bg-accent"
+                >
+                  <span className="flex-1">
+                    <span className="block font-medium">
+                      {conflictIds.has(e.id) && (
+                        <span aria-label="Konflikt">⚠ </span>
+                      )}
+                      {e.title}
+                    </span>
+                    <span className="block text-sm text-muted-foreground">
+                      {EVENT_KINDS[e.kind]} · {formatDateRange(e.start, e.end)}
+                      {e.persons.length > 0 &&
+                        ` · ${e.persons.map((p) => p.name).join(", ")}`}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="size-4 text-muted-foreground"
+                    aria-hidden
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {trips.length > 0 && (
         <div className="space-y-2">
@@ -214,43 +247,15 @@ export default async function YearPage({ searchParams }: PageProps<"/jahr">) {
         </div>
       )}
 
-      <div className="space-y-2">
-        <h2 className="font-semibold">Termine</h2>
-        {events.length === 0 ? (
-          <p className="text-muted-foreground">
-            Keine Termine in diesem Zeitraum.
-          </p>
-        ) : (
-          <ul className="divide-y rounded-xl border">
-            {events.map((e) => (
-              <li key={e.id}>
-                <Link
-                  href={`/jahr/termin/${e.id}`}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-accent"
-                >
-                  <span className="flex-1">
-                    <span className="block font-medium">
-                      {conflictIds.has(e.id) && (
-                        <span aria-label="Konflikt">⚠ </span>
-                      )}
-                      {e.title}
-                    </span>
-                    <span className="block text-sm text-muted-foreground">
-                      {EVENT_KINDS[e.kind]} · {formatDateRange(e.start, e.end)}
-                      {e.persons.length > 0 &&
-                        ` · ${e.persons.map((p) => p.name).join(", ")}`}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    className="size-4 text-muted-foreground"
-                    aria-hidden
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {conflicts.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="font-semibold">Warnungen</h2>
+          <ConflictList
+            conflicts={conflicts}
+            titles={Object.fromEntries(events.map((e) => [e.id, e.title]))}
+          />
+        </div>
+      )}
     </section>
   );
 }

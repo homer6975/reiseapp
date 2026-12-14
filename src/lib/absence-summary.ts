@@ -24,13 +24,19 @@ export type AbsenceSummary = {
   total: Omit<AbsenceRow, "personId" | "name">;
 };
 
-/** Urlaub zählt im Kalenderjahr, Schulbefreiung im Schuljahr (1.8.–31.7.). */
-export function absenceRanges(today: string): {
+/**
+ * Urlaub zählt im Kalenderjahr, Schulbefreiung im Schuljahr (1.8.–31.7.).
+ * yearOffset verschiebt beide Zeiträume um ganze Jahre (Umschalter).
+ */
+export function absenceRanges(
+  today: string,
+  yearOffset = 0,
+): {
   leave: DateRange & { label: string };
   school: DateRange & { label: string };
 } {
-  const year = Number(today.slice(0, 4));
-  const sy = schoolYearOf(today);
+  const year = Number(today.slice(0, 4)) + yearOffset;
+  const sy = schoolYearOf(today) + yearOffset;
   return {
     leave: {
       start: `${year}-01-01`,
@@ -101,9 +107,13 @@ const startsIn = (e: ConflictEvent, r: DateRange) =>
 export function summarizeAbsences(
   events: ConflictEvent[],
   today: string,
-  options: { includeLeave: boolean; personOrder?: string[] },
+  options: {
+    includeLeave: boolean;
+    personOrder?: string[];
+    yearOffset?: number;
+  },
 ): { leave: AbsenceSummary | null; school: AbsenceSummary } {
-  const ranges = absenceRanges(today);
+  const ranges = absenceRanges(today, options.yearOffset ?? 0);
   const personOrder = options.personOrder ?? [];
 
   const leaveEntries = events

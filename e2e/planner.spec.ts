@@ -62,6 +62,12 @@ test("Termin mit Schultagen wird „zu beantragen“ und als Konflikt gezeigt", 
     .boundingBox();
   expect(termine!.y).toBeLessThan(warnungen!.y);
 
+  // Jahres-Umschalter der Zusammenfassung (nur Eltern).
+  const year = new Date().getFullYear();
+  await page.getByRole("link", { name: "Nächstes Jahr" }).click();
+  await expect(page).toHaveURL(new RegExp(`jahr=${year + 1}`));
+  await expect(page.getByText(String(year + 1), { exact: true })).toBeVisible();
+
   await page.goto("/jahr");
   await expect(
     page.getByRole("link", { name: new RegExp(title) }).first(),
@@ -104,4 +110,8 @@ test("Kind kann keinen Termin anlegen", async ({ page }) => {
   await expect(
     page.getByRole("link", { name: "Termin", exact: true }),
   ).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Nächstes Jahr" })).toHaveCount(
+    0,
+  );
 });

@@ -1,5 +1,13 @@
 import Link from "next/link";
-import { CalendarDays, MapPin, Plane, School, Vote } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Plane,
+  School,
+  Vote,
+} from "lucide-react";
 
 import { ConflictList } from "@/components/jahr/conflict-list";
 import { CoverImage } from "@/components/reisen/trip-cover";
@@ -27,9 +35,17 @@ import {
 } from "@/server/trips/data";
 import { Card } from "@/components/ui/card";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: PageProps<"/">) {
   const me = await getMe();
   const today = todayInBerlin();
+  const currentYear = Number(today.slice(0, 4));
+  // Jahres-Umschalter der Zusammenfassung nur für Eltern, höchstens ±5 Jahre.
+  const requestedYear = Number((await searchParams).jahr);
+  const yearOffset =
+    me.isParent && Number.isInteger(requestedYear)
+      ? Math.max(-5, Math.min(5, requestedYear - currentYear))
+      : 0;
+  const summaryYear = currentYear + yearOffset;
   const supabase = await createClient();
   const [persons, trips, checkins, polls] = await Promise.all([
     loadPersons(supabase, me.householdId),
@@ -43,9 +59,9 @@ export default async function DashboardPage() {
   // Nächste 12 Monate für Termine, Konflikte und Fristen; für die
   // Zusammenfassung zusätzlich das ganze Kalender- bzw. Schuljahr.
   const horizon = { start: today, end: addDays(today, 366) };
-  const absence = absenceRanges(today);
+  const absence = absenceRanges(today, yearOffset);
   const loadRange = {
-    start: [absence.leave.start, absence.school.start].sort()[0],
+    start: [horizon.start, absence.leave.start, absence.school.start].sort()[0],
     end: [horizon.end, absence.leave.end, absence.school.end].sort()[2],
   };
   const allEvents = await loadEvents(supabase, me, loadRange, persons);
@@ -57,6 +73,7 @@ export default async function DashboardPage() {
   const summary = summarizeAbsences(allEvents, today, {
     includeLeave: me.isParent,
     personOrder: persons.map((p) => p.id),
+    yearOffset,
   });
 
   // Nächste Termine: Termine und Reisen ohne Termin, ohne die „Nächste Reise“ oben.
@@ -113,8 +130,9 @@ export default async function DashboardPage() {
     .slice(0, 5);
 
   const todoCount = checkins.length + polls.length;
-  const hasSummary =
+  const hasRows =
     summary.school.rows.length > 0 || (summary.leave?.rows.length ?? 0) > 0;
+  const showSummary = me.isParent || hasRows;
   const warningCount = deadlines.length + conflicts.length;
 
   return (
@@ -218,12 +236,42 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {hasSummary && (
+      {showSummary && (
         <div className="space-y-2">
-          <h2 className="text-sm font-semibold text-muted-foreground">
-            Urlaub und Schulbefreiung
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-muted-foreground">
+              Urlaub und Schulbefreiung
+            </h2>
+            {me.isParent && (
+              <div className="flex items-center gap-1">
+                <Link
+                  href={`/?jahr=${summaryYear - 1}`}
+                  scroll={false}
+                  aria-label="Vorheriges Jahr"
+                  className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <ChevronLeft className="size-4" aria-hidden />
+                </Link>
+                <span className="min-w-10 text-center text-sm font-semibold tabular-nums">
+                  {summaryYear}
+                </span>
+                <Link
+                  href={`/?jahr=${summaryYear + 1}`}
+                  scroll={false}
+                  aria-label="Nächstes Jahr"
+                  className="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent"
+                >
+                  <ChevronRight className="size-4" aria-hidden />
+                </Link>
+              </div>
+            )}
+          </div>
           <Card className="space-y-4 p-4">
+            {!hasRows && (
+              <p className="text-sm text-muted-foreground">
+                Keine Urlaubstage oder Schulbefreiungen in diesem Zeitraum.
+              </p>
+            )}
             {summary.leave && summary.leave.rows.length > 0 && (
               <AbsenceTable title="Urlaubstage" summary={summary.leave} />
             )}

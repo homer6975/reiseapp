@@ -51,6 +51,13 @@ describe("absenceRanges", () => {
     });
   });
 
+  it("Umschalter verschiebt beide Zeiträume", () => {
+    const r = absenceRanges("2026-12-14", 1);
+    expect(r.leave.label).toBe("2027");
+    expect(r.school.label).toBe("Schuljahr 2027/28");
+    expect(absenceRanges("2026-12-14", -1).leave.label).toBe("2025");
+  });
+
   it("Schuljahr wechselt am 1. August", () => {
     expect(absenceRanges("2027-08-01").school.label).toBe("Schuljahr 2027/28");
   });
@@ -164,6 +171,23 @@ describe("summarizeAbsences", () => {
       { includeLeave: false },
     );
     expect(school.total.needed).toBe(1);
+  });
+
+  it("zählt mit Umschalter das nächste Jahr", () => {
+    const { leave } = summarizeAbsences(
+      [
+        event({ id: "a", leave: [leaveOf("anna", 5, "approved")] }),
+        event({
+          id: "b",
+          start: "2028-02-01",
+          end: "2028-02-03",
+          leave: [leaveOf("anna", 2, "planned")],
+        }),
+      ],
+      today,
+      { includeLeave: true, yearOffset: 1 },
+    );
+    expect(leave?.total).toMatchObject({ needed: 2, open: 2 });
   });
 
   it("ohne Elternrechte kein Urlaub", () => {
