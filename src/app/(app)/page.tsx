@@ -1,14 +1,23 @@
 import Link from "next/link";
-import { Plane, School, Vote } from "lucide-react";
+import { CalendarDays, MapPin, Plane, School, Vote } from "lucide-react";
 
 import { ConflictList } from "@/components/jahr/conflict-list";
 import { CoverImage } from "@/components/reisen/trip-cover";
 import { getMe } from "@/lib/auth";
+import {
+  absenceRanges,
+  summarizeAbsences,
+  type AbsenceSummary,
+} from "@/lib/absence-summary";
 import { findConflicts } from "@/lib/conflicts";
 import { addDays, daysBetween, todayInBerlin } from "@/lib/dates";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import { loadEvents, loadPersons } from "@/server/planner/data";
+import {
+  loadEvents,
+  loadPersons,
+  loadTrips as loadUnlinkedTrips,
+} from "@/server/planner/data";
 import { checkinText } from "@/components/reisen/plan/item-text";
 import { loadOpenPolls } from "@/server/polls/data";
 import {
@@ -31,15 +40,57 @@ export default async function DashboardPage() {
   const nextTrip = trips.find(
     (t) => t.status !== "idea" && t.status !== "done" && t.end_date >= today,
   );
-  // Nächste 12 Monate reichen für Konflikte und Fristen.
-  const events = await loadEvents(
-    supabase,
-    me,
-    { start: today, end: addDays(today, 366) },
-    persons,
+  // Nächste 12 Monate für Termine, Konflikte und Fristen; für die
+  // Zusammenfassung zusätzlich das ganze Kalender- bzw. Schuljahr.
+  const horizon = { start: today, end: addDays(today, 366) };
+  const absence = absenceRanges(today);
+  const loadRange = {
+    start: [absence.leave.start, absence.school.start].sort()[0],
+    end: [horizon.end, absence.leave.end, absence.school.end].sort()[2],
+  };
+  const allEvents = await loadEvents(supabase, me, loadRange, persons);
+  const events = allEvents.filter(
+    (e) => e.end >= horizon.start && e.start <= horizon.end,
   );
   const conflicts = findConflicts(events, today);
   const titles = Object.fromEntries(events.map((e) => [e.id, e.title]));
+  const summary = summarizeAbsences(allEvents, today, {
+    includeLeave: me.isParent,
+    personOrder: persons.map((p) => p.id),
+  });
+
+  // Nächste Termine: Termine und Reisen ohne Termin, ohne die „Nächste Reise“ oben.
+  const unlinkedTrips = await loadUnlinkedTrips(
+    supabase,
+    me.householdId,
+    horizon,
+    events.map((e) => e.tripId),
+  );
+  const upcoming = [
+    ...events.map((e) => ({
+      key: `e-${e.id}`,
+      href: `/jahr/termin/${e.id}`,
+      title: e.title,
+      start: e.start,
+      end: e.end,
+      tripId: e.tripId,
+      isTrip: false,
+    })),
+    ...unlinkedTrips
+      .filter((t) => t.status !== "done")
+      .map((t) => ({
+        key: `t-${t.id}`,
+        href: `/reisen/${t.id}/plan`,
+        title: t.title,
+        start: t.start,
+        end: t.end,
+        tripId: t.id,
+        isTrip: true,
+      })),
+  ]
+    .filter((u) => !nextTrip || u.tripId !== nextTrip.id)
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, 5);
 
   const deadlines = events
     .flatMap((e) =>
@@ -61,7 +112,10 @@ export default async function DashboardPage() {
     .sort((a, b) => a.deadline.localeCompare(b.deadline))
     .slice(0, 5);
 
-  const todoCount = checkins.length + polls.length + deadlines.length;
+  const todoCount = checkins.length + polls.length;
+  const hasSummary =
+    summary.school.rows.length > 0 || (summary.leave?.rows.length ?? 0) > 0;
+  const warningCount = deadlines.length + conflicts.length;
 
   return (
     <section className="space-y-6">
@@ -90,6 +144,36 @@ export default async function DashboardPage() {
           <NextTripText trip={nextTrip} today={today} />
         </Link>
       )}
+
+      <div className="space-y-2">
+        <h2 className="text-sm font-semibold text-muted-foreground">
+          Nächste Termine
+        </h2>
+        {upcoming.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Keine weiteren Termine in den nächsten 12 Monaten.
+          </p>
+        ) : (
+          <Card className="divide-y px-4 py-1">
+            {upcoming.map((u) => (
+              <TodoRow
+                key={u.key}
+                href={u.href}
+                icon={
+                  u.isTrip ? (
+                    <MapPin className="size-4" />
+                  ) : (
+                    <CalendarDays className="size-4" />
+                  )
+                }
+                tone="primary"
+                title={u.title}
+                detail={formatDateRange(u.start, u.end)}
+              />
+            ))}
+          </Card>
+        )}
+      </div>
 
       {todoCount > 0 && (
         <div className="space-y-2">
@@ -130,30 +214,55 @@ export default async function DashboardPage() {
                 }
               />
             ))}
-            {deadlines.map((d) => (
-              <TodoRow
-                key={`d-${d.eventId}-${d.name}`}
-                href={`/jahr/termin/${d.eventId}`}
-                icon={<School className="size-4" />}
-                tone="highlight"
-                title={`Schulbefreiung ${d.name}`}
-                detail={`${d.title} · Antrag bis ${formatDate(d.deadline)}`}
+          </Card>
+        </div>
+      )}
+
+      {hasSummary && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            Urlaub und Schulbefreiung
+          </h2>
+          <Card className="space-y-4 p-4">
+            {summary.leave && summary.leave.rows.length > 0 && (
+              <AbsenceTable title="Urlaubstage" summary={summary.leave} />
+            )}
+            {summary.school.rows.length > 0 && (
+              <AbsenceTable
+                title="Schulbefreiung (Schultage)"
+                summary={summary.school}
               />
-            ))}
+            )}
           </Card>
         </div>
       )}
 
       <div className="space-y-2">
         <h2 className="text-sm font-semibold text-muted-foreground">
-          Offene Konflikte
+          Noch zu beantragen und Konflikte
         </h2>
-        {conflicts.length === 0 ? (
+        {warningCount === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Keine offenen Konflikte.
+            Nichts offen, keine Konflikte.
           </p>
         ) : (
-          <ConflictList conflicts={conflicts} titles={titles} />
+          <>
+            {deadlines.length > 0 && (
+              <Card className="divide-y px-4 py-1">
+                {deadlines.map((d) => (
+                  <TodoRow
+                    key={`d-${d.eventId}-${d.name}`}
+                    href={`/jahr/termin/${d.eventId}`}
+                    icon={<School className="size-4" />}
+                    tone="highlight"
+                    title={`Schulbefreiung ${d.name}`}
+                    detail={`${d.title} · Antrag bis ${formatDate(d.deadline)}`}
+                  />
+                ))}
+              </Card>
+            )}
+            <ConflictList conflicts={conflicts} titles={titles} />
+          </>
         )}
       </div>
 
@@ -165,6 +274,73 @@ export default async function DashboardPage() {
         .
       </p>
     </section>
+  );
+}
+
+const days = (n: number) => n.toLocaleString("de-DE");
+
+function AbsenceTable({
+  title,
+  summary,
+}: {
+  title: string;
+  summary: AbsenceSummary;
+}) {
+  const showRejected = summary.total.rejected > 0;
+  const rows = [
+    ...summary.rows.map((r) => ({ ...r, key: r.personId, bold: false })),
+    ...(summary.rows.length > 1
+      ? [{ ...summary.total, key: "total", name: "Gesamt", bold: true }]
+      : []),
+  ];
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-semibold">
+        {title}{" "}
+        <span className="font-normal text-muted-foreground">
+          · {summary.label}
+        </span>
+      </p>
+      <table className="w-full text-sm tabular-nums">
+        <thead className="text-xs text-muted-foreground">
+          <tr>
+            <th className="py-1 text-left font-normal">Person</th>
+            <th className="py-1 text-right font-normal">benötigt</th>
+            <th className="py-1 text-right font-normal">genehmigt</th>
+            <th className="py-1 text-right font-normal">beantragt</th>
+            {showRejected && (
+              <th className="py-1 text-right font-normal">abgelehnt</th>
+            )}
+            <th className="py-1 text-right font-normal">offen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr
+              key={r.key}
+              className={r.bold ? "border-t font-semibold" : undefined}
+            >
+              <td className="py-1">{r.name}</td>
+              <td className="py-1 text-right">{days(r.needed)}</td>
+              <td className="py-1 text-right">{days(r.approved)}</td>
+              <td className="py-1 text-right">{days(r.requested)}</td>
+              {showRejected && (
+                <td className="py-1 text-right">{days(r.rejected)}</td>
+              )}
+              <td
+                className={
+                  r.open > 0
+                    ? "py-1 text-right font-semibold text-highlight"
+                    : "py-1 text-right"
+                }
+              >
+                {days(r.open)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

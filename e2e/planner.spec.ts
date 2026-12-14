@@ -50,6 +50,17 @@ test("Termin mit Schultagen wird „zu beantragen“ und als Konflikt gezeigt", 
       )
       .first(),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: new RegExp(title) }).first(),
+  ).toBeVisible();
+  // Termine oben, Warnungen ganz unten.
+  const termine = await page
+    .getByRole("heading", { name: "Nächste Termine" })
+    .boundingBox();
+  const warnungen = await page
+    .getByRole("heading", { name: "Noch zu beantragen und Konflikte" })
+    .boundingBox();
+  expect(termine!.y).toBeLessThan(warnungen!.y);
 
   await page.goto("/jahr");
   await expect(
