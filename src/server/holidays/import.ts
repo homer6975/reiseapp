@@ -6,6 +6,7 @@ import {
   getPublicHolidays,
   getSchoolHolidays,
 } from "@/server/integrations/openholidays";
+import { trackSchoolDays } from "@/server/planner/recalc-school";
 
 export type ImportResult = { schoolHolidays: number; publicHolidays: number };
 
@@ -39,10 +40,21 @@ export async function importHolidays(
 
   if (rows.length > 0) {
     const db = createServiceClient();
+    const { data: households, error: householdError } = await db
+      .from("household")
+      .select("id")
+      .eq("state_code", stateCode);
+    if (householdError)
+      throw new Error(`Haushalte laden: ${householdError.message}`);
+    const recalcs = await Promise.all(
+      households.map((h) => trackSchoolDays(db, h.id)),
+    );
     const { error } = await db
       .from("holiday_period")
       .upsert(rows, { onConflict: "source,external_id" });
     if (error) throw new Error(`Ferien speichern: ${error.message}`);
+    // Schulbefreiungen an die neuen Ferien anpassen
+    for (const recalc of recalcs) await recalc();
   }
 
   return { schoolHolidays: school.length, publicHolidays: pub.length };

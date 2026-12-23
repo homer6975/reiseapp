@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-import { loginWithCode, TEST_CHILD, TEST_PARENT } from "./support";
+import {
+  HOUSEHOLD_ID,
+  loginWithCode,
+  serviceDb,
+  TEST_CHILD,
+  TEST_PARENT,
+} from "./support";
 
 // Nächster Montag in ca. 8 Wochen (Di–Mi = 2 Schultage, ohne geladene Ferien).
 function upcomingTuesday(): string {
@@ -72,6 +78,92 @@ test("Termin mit Schultagen wird „zu beantragen“ und als Konflikt gezeigt", 
   await expect(
     page.getByRole("link", { name: new RegExp(title) }).first(),
   ).toBeVisible();
+});
+
+test("Neuer Ferientag zieht die Schulbefreiung bestehender Termine nach", async ({
+  page,
+}) => {
+  const suffix = Date.now().toString().slice(-6);
+  const schoolName = `Ferienschule ${suffix}`;
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + 100);
+  d.setUTCDate(d.getUTCDate() + ((10 - d.getUTCDay()) % 7)); // Mittwoch
+  const day = d.toISOString().slice(0, 10);
+
+  const db = serviceDb();
+  const { data: school } = await db
+    .from("school")
+    .insert({ household_id: HOUSEHOLD_ID, name: schoolName })
+    .select("id")
+    .single();
+  await db
+    .from("person")
+    .update({ school_id: school!.id })
+    .eq("email", TEST_CHILD.email);
+
+  try {
+    await loginWithCode(page, TEST_PARENT.email);
+    await page.goto("/jahr/termin/neu");
+    const form = page.getByRole("form", { name: "Neuer Termin" });
+    await form.getByLabel("Titel").fill(`Ferientag ${suffix}`);
+    await form.getByLabel("Von").fill(day);
+    await form.getByLabel("Bis").fill(day);
+    await form.getByRole("button", { name: "Termin anlegen" }).click();
+    await expect(page).toHaveURL(/\/jahr\/termin\/[0-9a-f-]{36}$/);
+    const eventUrl = page.url();
+    const childForm = page.getByRole("form", {
+      name: `Schule ${TEST_CHILD.name}`,
+    });
+    const status = childForm.getByLabel("Schulbefreiung");
+    const days = childForm.getByLabel("Schultage");
+    const warning = page.getByText(
+      `${TEST_CHILD.name}: Schulbefreiung für 1 Tag noch nicht beantragt`,
+    );
+    await expect(status).toHaveValue("to_request");
+    await expect(warning).toBeVisible();
+
+    await page.goto("/einstellungen/schulen");
+    const dayForm = page.getByRole("form", {
+      name: `Ferientag für ${schoolName}`,
+    });
+    await dayForm.getByLabel("Bezeichnung").fill("Brückentag");
+    await dayForm.getByLabel("Von").fill(day);
+    await dayForm.getByRole("button", { name: "Ferientag eintragen" }).click();
+    await expect(
+      page.getByText("Schulbefreiung bei 1 Termin angepasst."),
+    ).toBeVisible();
+
+    await page.goto(eventUrl);
+    await expect(status).toHaveValue("not_needed");
+    await expect(days).toHaveValue("0");
+    await expect(warning).toHaveCount(0);
+
+    // Alter Stand (Ferientag kam vor dieser Funktion dazu): per Knopf aktualisieren.
+    await db
+      .from("event_person")
+      .update({ school_days: 1, school_status: "to_request" })
+      .eq("event_id", eventUrl.split("/").at(-1)!)
+      .eq(
+        "person_id",
+        (
+          await db
+            .from("person")
+            .select("id")
+            .eq("email", TEST_CHILD.email)
+            .single()
+        ).data!.id,
+      );
+    await page.reload();
+    await expect(warning).toBeVisible();
+    await page
+      .getByRole("button", { name: "Auf 0 Schultage aktualisieren" })
+      .click();
+    await expect(warning).toHaveCount(0);
+    await expect(status).toHaveValue("not_needed");
+    await expect(days).toHaveValue("0");
+  } finally {
+    await db.from("school").delete().eq("id", school!.id);
+  }
 });
 
 test("Dienstreise braucht keinen Urlaub", async ({ page }) => {

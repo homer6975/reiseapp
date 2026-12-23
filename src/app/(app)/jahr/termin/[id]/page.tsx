@@ -29,6 +29,7 @@ import {
   createTripFromEvent,
   deleteEvent,
   linkEventToTrip,
+  resetSchoolDays,
   saveEvent,
   saveEventPerson,
 } from "@/server/actions/events";
@@ -129,6 +130,21 @@ export default async function EventPage({
                           ` · eingetragen: ${ep.schoolDays}`}
                       </p>
                     </div>
+                    {me.isParent && ep.schoolDays !== impact.schoolDays && (
+                      <ActionForm
+                        action={resetSchoolDays}
+                        submitLabel={`Auf ${impact.schoolDays} ${impact.schoolDays === 1 ? "Schultag" : "Schultage"} aktualisieren`}
+                        submitVariant="secondary"
+                        aria-label={`Schultage ${person.name} aktualisieren`}
+                      >
+                        <input type="hidden" name="event_id" value={event.id} />
+                        <input
+                          type="hidden"
+                          name="person_id"
+                          value={person.id}
+                        />
+                      </ActionForm>
+                    )}
                     {me.isParent ? (
                       <ActionForm
                         action={saveEventPerson}
@@ -146,6 +162,7 @@ export default async function EventPage({
                         <div className="grid gap-3 sm:grid-cols-3">
                           <Field label="Schultage" htmlFor={`sd-${person.id}`}>
                             <Input
+                              key={ep.schoolDays}
                               id={`sd-${person.id}`}
                               name="school_days"
                               inputMode="numeric"
@@ -157,6 +174,7 @@ export default async function EventPage({
                             htmlFor={`ss-${person.id}`}
                           >
                             <NativeSelect
+                              key={ep.schoolStatus}
                               id={`ss-${person.id}`}
                               name="school_status"
                               defaultValue={ep.schoolStatus}

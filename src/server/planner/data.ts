@@ -52,13 +52,19 @@ export async function loadPersons(
 export async function loadHolidays(
   supabase: Supabase,
   range: DateRange,
+  stateCode?: string,
 ): Promise<StateHolidays> {
-  const { data } = await supabase
+  let query = supabase
     .from("holiday_period")
     .select("kind, name, start_date, end_date, school_id")
     .lte("start_date", range.end)
     .gte("end_date", range.start)
     .order("start_date");
+  if (stateCode)
+    query = query.or(`state_code.eq.${stateCode},school_id.not.is.null`);
+  const { data, error } = await query;
+  // Ohne Ferien wären alle Schultage zu hoch: lieber abbrechen als falsch rechnen.
+  if (error) throw new Error(`Ferien laden: ${error.message}`);
 
   const result: StateHolidays = {
     schoolHolidays: [],

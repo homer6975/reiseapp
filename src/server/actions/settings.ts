@@ -23,6 +23,7 @@ import { sendLoginCode } from "@/server/auth/login-code";
 import { importHolidays } from "@/server/holidays/import";
 import { testConnection } from "@/server/integrations/kdrive";
 import { placeIdFor } from "@/server/places";
+import { trackSchoolDays } from "@/server/planner/recalc-school";
 
 // Alle Einstellungen: nur Eltern (requireParent) und zusätzlich RLS (Cookie-Session).
 
@@ -31,6 +32,33 @@ const SAVE_ERROR = "Speichern hat nicht geklappt. Bitte nochmal versuchen.";
 function done(message = "Gespeichert.") {
   revalidatePath("/einstellungen", "layout");
   return ok(message);
+}
+
+// Ändert schulfreie Tage und zieht danach die Schulbefreiung betroffener Termine nach.
+async function changeSchoolDays(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  householdId: string,
+  change: () => PromiseLike<{ error: { code?: string } | null }>,
+  messages: { success: string; error: string },
+): Promise<FormState> {
+  const recalc = await trackSchoolDays(supabase, householdId).catch(() => null);
+  const { error } = await change();
+  if (error) return fail(messages.error);
+  revalidatePath("/", "layout");
+  try {
+    if (!recalc) throw new Error("no snapshot");
+    const count = await recalc();
+    return ok(
+      count === 0
+        ? messages.success
+        : `${messages.success} Schulbefreiung bei ${count} ${count === 1 ? "Termin" : "Terminen"} angepasst.`,
+    );
+  } catch (e) {
+    console.error("[school-recalc]", e);
+    return ok(
+      `${messages.success} Die Schulbefreiung konnte nicht angepasst werden, bitte die Termine prüfen.`,
+    );
+  }
 }
 
 function idFrom(formData: FormData) {
@@ -95,14 +123,25 @@ export async function savePerson(
     if (personId.data === me.personId && parsed.data.kind !== "parent") {
       return fail("Du kannst dir selbst die Elternrolle nicht wegnehmen.");
     }
-    const { error } = await supabase
-      .from("person")
-      .update(parsed.data)
-      .eq("id", personId.data)
-      .eq("household_id", me.householdId);
-    if (error?.code === "23505")
-      return fail("Diese E-Mail-Adresse ist schon vergeben.");
-    return error ? fail(SAVE_ERROR) : done();
+    let duplicate = false;
+    // Die Schule kann wechseln, damit auch die Ferientage.
+    const result = await changeSchoolDays(
+      supabase,
+      me.householdId,
+      async () => {
+        const { error } = await supabase
+          .from("person")
+          .update(parsed.data)
+          .eq("id", personId.data)
+          .eq("household_id", me.householdId);
+        duplicate = error?.code === "23505";
+        return { error };
+      },
+      { success: "Gespeichert.", error: SAVE_ERROR },
+    );
+    return duplicate
+      ? fail("Diese E-Mail-Adresse ist schon vergeben.")
+      : result;
   }
 
   const { error } = await supabase
@@ -164,45 +203,60 @@ export async function deleteSchool(
   const id = idFrom(formData);
   if (!id.success) return fail("Ungültige Schule.");
   const supabase = await createClient();
-  const { error } = await supabase
-    .from("school")
-    .delete()
-    .eq("id", id.data)
-    .eq("household_id", me.householdId);
-  return error ? fail("Löschen hat nicht geklappt.") : done("Gelöscht.");
+  return changeSchoolDays(
+    supabase,
+    me.householdId,
+    () =>
+      supabase
+        .from("school")
+        .delete()
+        .eq("id", id.data)
+        .eq("household_id", me.householdId),
+    { success: "Gelöscht.", error: "Löschen hat nicht geklappt." },
+  );
 }
 
 export async function addSchoolDayOff(
   _: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  await requireParent();
+  const me = await requireParent();
   const parsed = schoolDayOffSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return fail(zodMessage(parsed.error));
   const supabase = await createClient();
-  const { error } = await supabase.from("holiday_period").insert({
-    ...parsed.data,
-    kind: "school_day_off",
-    source: "manual",
-  });
-  return error ? fail(SAVE_ERROR) : done("Ferientag eingetragen.");
+  return changeSchoolDays(
+    supabase,
+    me.householdId,
+    () =>
+      supabase.from("holiday_period").insert({
+        ...parsed.data,
+        kind: "school_day_off",
+        source: "manual",
+      }),
+    { success: "Ferientag eingetragen.", error: SAVE_ERROR },
+  );
 }
 
 export async function deleteSchoolDayOff(
   _: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  await requireParent();
+  const me = await requireParent();
   const id = idFrom(formData);
   if (!id.success) return fail("Ungültiger Eintrag.");
   const supabase = await createClient();
   // RLS erlaubt nur school_day_off der eigenen Schulen.
-  const { error } = await supabase
-    .from("holiday_period")
-    .delete()
-    .eq("id", id.data)
-    .eq("kind", "school_day_off");
-  return error ? fail("Löschen hat nicht geklappt.") : done("Gelöscht.");
+  return changeSchoolDays(
+    supabase,
+    me.householdId,
+    () =>
+      supabase
+        .from("holiday_period")
+        .delete()
+        .eq("id", id.data)
+        .eq("kind", "school_day_off"),
+    { success: "Gelöscht.", error: "Löschen hat nicht geklappt." },
+  );
 }
 
 // --- Fahrzeuge ----------------------------------------------------------------
