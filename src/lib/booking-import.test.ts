@@ -7,6 +7,7 @@ import {
   firstDate,
   isFamilySender,
   matchTrip,
+  readSkippedFiles,
   readStoredParse,
   toPrefill,
   toStoredParse,
@@ -206,10 +207,16 @@ describe("gespeicherte Erkennung", () => {
     attachments: [],
   };
   it("führt den Stand der Übernahme mit", () => {
-    const stored = toStoredParse(extraction, "m");
+    const stored = toStoredParse(extraction, "m", ["gross.pdf"]);
     expect(stored.applied).toEqual([null, null]);
     const read = readStoredParse({ ...stored, applied: ["id-1", null] });
     expect(read?.applied).toEqual(["id-1", null]);
+    // Zu große PDFs bleiben auch nach der Übernahme vermerkt.
+    expect(read?.skippedFiles).toEqual(["gross.pdf"]);
+    expect(readSkippedFiles({ jsonLd: [], skippedFiles: ["x.pdf"] })).toEqual([
+      "x.pdf",
+    ]);
+    expect(readSkippedFiles(null)).toEqual([]);
     expect(allApplied(read!)).toBe(false);
     expect(allApplied({ applied: ["a", "b"] })).toBe(true);
   });

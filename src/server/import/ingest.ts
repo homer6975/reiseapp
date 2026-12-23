@@ -8,6 +8,7 @@ import {
   extractJsonLd,
   isFamilySender,
   isPdf,
+  readSkippedFiles,
   toStoredParse,
 } from "@/lib/booking-import";
 import { MAX_UPLOAD_BYTES, safeName } from "@/lib/documents";
@@ -101,6 +102,9 @@ export async function storeMail(
       .maybeSingle();
     if (existing) return { ok: true, id: existing.id, duplicate: true };
   }
+  const skippedFiles = digest.pdfs
+    .filter((p) => p.content.length > MAX_UPLOAD_BYTES)
+    .map((p) => p.filename);
   const { data: email, error } = await db
     .from("inbound_email")
     .insert({
@@ -113,7 +117,11 @@ export async function storeMail(
       body_text: clipText(digest.text),
       received_at: (digest.date ?? new Date()).toISOString(),
       // JSON-LD bis zur Erkennung mitführen; wird dann durch das Ergebnis ersetzt.
-      parsed: digest.jsonLd.length ? { jsonLd: digest.jsonLd } : null,
+      // Zu große PDFs bleiben auch danach vermerkt.
+      parsed:
+        digest.jsonLd.length || skippedFiles.length
+          ? { jsonLd: digest.jsonLd, skippedFiles }
+          : null,
     })
     .select("id")
     .single();
@@ -136,15 +144,6 @@ export async function storeMail(
       .from("inbound_attachment")
       .insert(attachments);
     if (attError) console.error("[import] store attachments", attError.message);
-  }
-  const tooBig = digest.pdfs.length - attachments.length;
-  if (tooBig > 0) {
-    await db
-      .from("inbound_email")
-      .update({
-        error: `${tooBig} PDF-Anhang/Anhänge über 4 MB nicht übernommen. Bitte direkt in kDrive ablegen.`,
-      })
-      .eq("id", email.id);
   }
   return { ok: true, id: email.id, duplicate: false };
 }
@@ -185,7 +184,11 @@ export async function recognize(db: Db, emailId: string) {
       .from("inbound_email")
       .update({
         status: "parsed",
-        parsed: toStoredParse(extraction, model) as unknown as Json,
+        parsed: toStoredParse(
+          extraction,
+          model,
+          readSkippedFiles(email.parsed),
+        ) as unknown as Json,
         parsed_at: new Date().toISOString(),
         error: null,
       })

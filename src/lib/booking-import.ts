@@ -80,13 +80,28 @@ export type StoredParse = Extraction & {
   /** day_item.id je Vorschlag (gleicher Index wie items), null = offen. */
   applied: (string | null)[];
   model?: string;
+  /** PDF-Anhänge über der Größengrenze, die nicht übernommen wurden. */
+  skippedFiles: string[];
 };
 
-export function toStoredParse(extraction: Extraction, model: string) {
+/** Nicht übernommene PDFs aus inbound_email.parsed, auch vor der Erkennung lesbar. */
+export function readSkippedFiles(value: unknown): string[] {
+  const raw = (value as { skippedFiles?: unknown } | null)?.skippedFiles;
+  return Array.isArray(raw)
+    ? raw.filter((s): s is string => typeof s === "string")
+    : [];
+}
+
+export function toStoredParse(
+  extraction: Extraction,
+  model: string,
+  skippedFiles: string[] = [],
+) {
   return {
     ...extraction,
     applied: extraction.items.map(() => null),
     model,
+    skippedFiles,
   } satisfies StoredParse;
 }
 
@@ -105,6 +120,7 @@ export function readStoredParse(value: unknown): StoredParse | null {
     ...parsed.data,
     applied,
     model: typeof model === "string" ? model : undefined,
+    skippedFiles: readSkippedFiles(value),
   };
 }
 

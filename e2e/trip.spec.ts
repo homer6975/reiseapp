@@ -298,6 +298,51 @@ test("Reise ohne Termin erscheint im Jahresplaner", async ({ page }) => {
   await expect(page.getByText(/Verknüpft mit/)).toBeVisible();
 });
 
+test("Reise verschieben nimmt den Tagesplan mit, Ideen stehen nicht im Kalender", async ({
+  page,
+}) => {
+  const title = `Umzug ${Date.now().toString().slice(-6)}`;
+  await loginWithCode(page, TEST_PARENT.email);
+  await createTrip(page, title);
+  const tripUrl = page.url().replace(/\/plan$/, "");
+  const activity = `Museum ${title}`;
+  await addItem(page, "Sa., 31.07.", async (d) => {
+    await d.getByLabel("Titel").fill(activity);
+    await d.getByLabel("Beginn").fill("10:00");
+  });
+  await page.goto("/einstellungen");
+  const feed = new URL(
+    await page.getByLabel("Abo-Link", { exact: true }).inputValue(),
+  ).pathname;
+  const calendar = async () => (await page.request.get(feed)).text();
+
+  // Gleich lang, eine Woche später: Häkchen ist vorausgewählt
+  await page.goto(tripUrl);
+  const edit = page.getByRole("form", { name: "Reise bearbeiten" });
+  await expect(edit.getByLabel("Tagesplan mitverschieben")).toHaveCount(0);
+  await edit.getByLabel("Von").fill("2027-08-06");
+  await edit.getByLabel("Bis").fill("2027-08-08");
+  await expect(edit.getByLabel("Tagesplan mitverschieben")).toBeChecked();
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(edit.getByText("Gespeichert.")).toBeVisible();
+  await page.goto(`${tripUrl}/plan`);
+  await expect(day("Sa., 07.08.", page).getByText(activity)).toBeVisible();
+  let ics = await calendar();
+  expect(ics).toContain(`SUMMARY:${activity}`);
+  expect(ics).toContain("DTSTART:20270807T080000Z");
+
+  // Ohne Häkchen: Eintrag landet in der Ideen-Ablage und verschwindet aus dem Kalender
+  await page.goto(tripUrl);
+  await edit.getByLabel("Von").fill("2027-08-20");
+  await edit.getByLabel("Bis").fill("2027-08-22");
+  await edit.getByLabel("Tagesplan mitverschieben").uncheck();
+  await edit.getByRole("button", { name: "Speichern" }).click();
+  await expect(edit.getByText("Gespeichert.")).toBeVisible();
+  ics = await calendar();
+  expect(ics).toContain(`SUMMARY:Reise: ${title}`);
+  expect(ics).not.toContain(`SUMMARY:${activity}`);
+});
+
 test("Status oben ändern, Speichern bleibt auf dem Handy erreichbar", async ({
   page,
 }) => {

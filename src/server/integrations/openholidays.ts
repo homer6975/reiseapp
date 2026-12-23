@@ -41,6 +41,7 @@ async function fetchHolidays(
   const res = await fetch(`${BASE_URL}/${kind}?${params}`, {
     headers: { accept: "application/json" },
     cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new OpenHolidaysError(`${kind}: HTTP ${res.status}`);
   const data = (await res.json()) as unknown;

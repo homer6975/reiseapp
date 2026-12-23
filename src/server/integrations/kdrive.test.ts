@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ensureFolder, listFolder, uploadFile } from "./kdrive";
+import { ensureFolder, ensureFolders, listFolder, uploadFile } from "./kdrive";
 
 const ok = (data: unknown, extra = {}) =>
   new Response(JSON.stringify({ result: "success", data, ...extra }), {
@@ -48,6 +48,18 @@ describe("kdrive", () => {
     expect(url).toBe("https://api.infomaniak.com/3/drive/9/files/7/directory");
     expect(init.method).toBe("POST");
     expect(JSON.parse(init.body)).toEqual({ name: "Belege" });
+  });
+
+  it("legt mehrere Ordner mit einer Abfrage an, auch wenn einer gerade entstanden ist", async () => {
+    fetchMock
+      .mockResolvedValueOnce(ok([{ id: 1, name: "Tickets", type: "dir" }]))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ result: "error" }), { status: 409 }),
+      )
+      .mockResolvedValueOnce(ok([{ id: 2, name: "Belege", type: "dir" }]));
+    const folders = await ensureFolders("9", 5, ["Tickets", "Belege"]);
+    expect(folders.map((f) => f.id)).toEqual([1, 2]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("lädt Dateien als Rohdaten mit Größe und Zielordner hoch", async () => {

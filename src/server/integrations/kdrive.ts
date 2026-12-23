@@ -12,6 +12,20 @@ import "server-only";
 
 const DEFAULT_BASE_URL = "https://api.infomaniak.com";
 
+const API_TIMEOUT_MS = 10_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** Zeitlimit nur bis zur Antwort: Der Dateiinhalt darf danach länger laufen. */
+async function fetchHeaders(url: string | URL, init: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function baseUrl() {
   // Überschreibbar nur für Tests mit einem lokalen Fake-kDrive.
   return process.env.KDRIVE_API_URL ?? DEFAULT_BASE_URL;
@@ -56,6 +70,7 @@ async function call<T>(
   init: RequestInit = {},
 ): Promise<ApiResponse<T>> {
   const res = await fetch(`${baseUrl()}${path}`, {
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
     ...init,
     headers: { Authorization: `Bearer ${token()}`, ...init.headers },
     cache: "no-store",
@@ -124,16 +139,39 @@ export async function createFolder(
   ).data;
 }
 
+/** Unterordner mit diesen Namen finden oder anlegen (eine Abfrage für alle). */
+export async function ensureFolders(
+  driveId: string,
+  parentId: string | number,
+  names: readonly string[],
+): Promise<KFile[]> {
+  const find = (files: KFile[], name: string) =>
+    files.find((f) => f.type === "dir" && f.name === name);
+  const existing = await listFolder(driveId, parentId);
+  const folders: KFile[] = [];
+  for (const name of names) {
+    let folder = find(existing, name);
+    if (!folder) {
+      try {
+        folder = await createFolder(driveId, parentId, name);
+      } catch (e) {
+        // Vielleicht hat ihn gerade ein anderer Aufruf angelegt.
+        folder = find(await listFolder(driveId, parentId), name);
+        if (!folder) throw e;
+      }
+    }
+    folders.push(folder);
+  }
+  return folders;
+}
+
 /** Unterordner mit diesem Namen finden oder anlegen. */
 export async function ensureFolder(
   driveId: string,
   parentId: string | number,
   name: string,
 ): Promise<KFile> {
-  const existing = (await listFolder(driveId, parentId)).find(
-    (f) => f.type === "dir" && f.name === name,
-  );
-  return existing ?? createFolder(driveId, parentId, name);
+  return (await ensureFolders(driveId, parentId, [name]))[0];
 }
 
 export async function uploadFile(
@@ -153,6 +191,7 @@ export async function uploadFile(
       method: "POST",
       headers: { "Content-Type": file.type || "application/octet-stream" },
       body: file,
+      signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
     })
   ).data;
 }
@@ -162,7 +201,7 @@ export async function downloadFile(
   driveId: string,
   fileId: string | number,
 ): Promise<Response> {
-  const res = await fetch(
+  const res = await fetchHeaders(
     `${baseUrl()}/2/drive/${enc(driveId)}/files/${enc(String(fileId))}/download`,
     {
       headers: { Authorization: `Bearer ${token()}` },
@@ -180,7 +219,7 @@ export async function downloadFile(
         `Unerwartete Weiterleitung beim Download (${target ? `${target.protocol}//${target.hostname}` : "ohne Ziel"}).`,
       );
     }
-    const redirected = await fetch(target, { cache: "no-store" });
+    const redirected = await fetchHeaders(target, { cache: "no-store" });
     if (!redirected.ok)
       throw new KdriveError(`HTTP ${redirected.status}`, redirected.status);
     return redirected;

@@ -41,6 +41,13 @@ test("Reiseordner, Upload und Kinder-Filter mit kDrive", async ({
   await tripForm.getByRole("button", { name: "Reise anlegen" }).click();
   await expect(page).toHaveURL(/\/plan$/);
 
+  // Der Ordner entsteht erst nach der Antwort im Hintergrund.
+  await expect
+    .poll(
+      async () =>
+        (await fakeFiles()).filter((f) => f.name === "Belege").length > 0,
+    )
+    .toBe(true);
   let files = await fakeFiles();
   const year = files.find((f) => f.name === "2027" && f.parent_id === 100);
   const tripDir = files.find(

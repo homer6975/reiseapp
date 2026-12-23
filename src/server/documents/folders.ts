@@ -8,7 +8,11 @@ import {
   type DocType,
 } from "@/lib/documents";
 import { createClient } from "@/lib/supabase/server";
-import { ensureFolder, kdriveMessage } from "@/server/integrations/kdrive";
+import {
+  ensureFolder,
+  ensureFolders,
+  kdriveMessage,
+} from "@/server/integrations/kdrive";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -59,9 +63,7 @@ export async function ensureTripFolder(
     const { year, folder } = tripFolderPath(trip);
     const yearDir = await ensureFolder(config.driveId, config.rootId, year);
     const tripDir = await ensureFolder(config.driveId, yearDir.id, folder);
-    for (const sub of TRIP_SUBFOLDERS) {
-      await ensureFolder(config.driveId, tripDir.id, sub);
-    }
+    await ensureFolders(config.driveId, tripDir.id, TRIP_SUBFOLDERS);
     const folderId = String(tripDir.id);
     const { error } = await supabase
       .from("trip")

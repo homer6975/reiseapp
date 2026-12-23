@@ -33,7 +33,10 @@ export async function fetchRate(
   const base = process.env.FRANKFURTER_API_URL ?? DEFAULT_BASE_URL;
   const path = provisional ? "latest" : date;
   const qs = new URLSearchParams({ from, to });
-  const res = await fetch(`${base}/v1/${path}?${qs}`, { cache: "no-store" });
+  const res = await fetch(`${base}/v1/${path}?${qs}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
   if (!res.ok) throw new FxError(`HTTP ${res.status}`, res.status);
   const body = (await res.json()) as {
     date?: string;

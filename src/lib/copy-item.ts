@@ -36,6 +36,16 @@ export function shiftTimesToDay<T extends CopyableTimes>(
     ? localDate(item.start_at, tz)
     : (item.day ?? (item.end_at ? localDate(item.end_at, endTz) : null));
   const delta = anchor && toDay ? daysBetween(anchor, toDay) : 0;
+  return { day: toDay, ...shiftTimes(item, delta) };
+}
+
+/** Uhrzeiten und Check-in-Beginn um `delta` Tage verschieben, Ortszeiten bleiben gleich. */
+function shiftTimes<T extends CopyableTimes>(
+  item: T,
+  delta: number,
+): Pick<T, "start_at" | "end_at" | "details"> {
+  const tz = item.tz ?? DEFAULT_TZ;
+  const endTz = item.end_tz ?? tz;
   let details = item.details;
   if (
     delta !== 0 &&
@@ -50,9 +60,16 @@ export function shiftTimesToDay<T extends CopyableTimes>(
     };
   }
   return {
-    day: toDay,
     start_at: item.start_at && shiftLocal(item.start_at, delta, tz),
     end_at: item.end_at && shiftLocal(item.end_at, delta, endTz),
     details,
   };
+}
+
+/** Eingeplanten Eintrag um `delta` Tage verschieben (ganze Reise verschieben). */
+export function shiftItemByDays<T extends CopyableTimes & { day: string }>(
+  item: T,
+  delta: number,
+): Pick<T, "start_at" | "end_at" | "details"> & { day: string } {
+  return { day: addDays(item.day, delta), ...shiftTimes(item, delta) };
 }

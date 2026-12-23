@@ -1,4 +1,5 @@
 import { Field } from "@/components/forms/field";
+import { TripDates } from "@/components/reisen/trip-dates";
 import { PlaceInput } from "@/components/reisen/plan/place-input";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -43,23 +44,12 @@ export function TripFields({
             defaultGeo={trip?.destinationGeo ?? null}
           />
         </Field>
-        <Field label="Von" htmlFor="trip-start">
-          <Input
-            id="trip-start"
-            name="start_date"
-            type="date"
-            defaultValue={trip?.start_date}
-            required
-          />
-        </Field>
-        <Field label="Bis" htmlFor="trip-end">
-          <Input
-            id="trip-end"
-            name="end_date"
-            type="date"
-            defaultValue={trip?.end_date}
-          />
-        </Field>
+        {/* key: nach dem Speichern mit dem neuen Zeitraum neu beginnen */}
+        <TripDates
+          key={`${trip?.start_date}-${trip?.end_date}`}
+          start={trip?.start_date}
+          end={trip?.end_date}
+        />
         <Field label="Reiseart" htmlFor="trip-mode">
           <NativeSelect
             id="trip-mode"

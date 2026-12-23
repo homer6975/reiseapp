@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { requireParent } from "@/lib/auth";
@@ -12,6 +13,7 @@ import {
   parseEventForm,
   schoolRowSchema,
 } from "@/lib/schemas/event";
+import { applyLeaveDays } from "@/lib/leave-recalc";
 import { applySchoolDays } from "@/lib/school-recalc";
 import { needsLeave, type EventKind } from "@/lib/planner-labels";
 import { createClient } from "@/lib/supabase/server";
@@ -107,11 +109,11 @@ async function syncEventPersons(
       loadHolidays(supabase, range),
       supabase
         .from("event_person")
-        .select("person_id, school_status")
+        .select("person_id, school_days, school_status")
         .eq("event_id", eventId),
       supabase
         .from("event_person_leave")
-        .select("person_id, leave_status")
+        .select("person_id, leave_days, leave_status")
         .eq("event_id", eventId),
     ]);
 
@@ -149,15 +151,18 @@ async function syncEventPersons(
         range,
         calendarFor(holidays, p.schoolId),
       );
-      const status = before?.school_status ?? "not_needed";
+      const next = applySchoolDays(
+        {
+          schoolDays: before?.school_days ?? 0,
+          schoolStatus: before?.school_status ?? "not_needed",
+        },
+        impact.schoolDays,
+      );
       const { error } = await supabase.from("event_person").upsert({
         event_id: eventId,
         person_id: p.id,
-        school_days: impact.schoolDays,
-        school_status:
-          impact.schoolDays > 0 && status === "not_needed"
-            ? "to_request"
-            : status,
+        school_days: next.schoolDays,
+        school_status: next.schoolStatus,
       });
       if (error) return SAVE_ERROR;
     } else {
@@ -168,15 +173,22 @@ async function syncEventPersons(
       if (!withLeave) continue;
       const days = workDays(range, holidays.publicHolidays);
       const leaveBefore = existingLeave?.find((l) => l.person_id === p.id);
-      const status =
-        leaveBefore?.leave_status ?? (days > 0 ? "planned" : "not_needed");
+      const next = applyLeaveDays(
+        leaveBefore
+          ? {
+              leaveDays: Number(leaveBefore.leave_days),
+              leaveStatus: leaveBefore.leave_status,
+            }
+          : null,
+        days,
+      );
       const { error: leaveError } = await supabase
         .from("event_person_leave")
         .upsert({
           event_id: eventId,
           person_id: p.id,
-          leave_days: days,
-          leave_status: status,
+          leave_days: next.leaveDays,
+          leave_status: next.leaveStatus,
         });
       if (leaveError) return SAVE_ERROR;
     }
@@ -346,7 +358,8 @@ export async function createTripFromEvent(
     .update({ trip_id: trip.id })
     .eq("id", id.data);
   if (linkError) return fail(SAVE_ERROR);
-  await ensureTripFolder(supabase, me.householdId, trip.id);
+  // Nach der Antwort, damit niemand auf kDrive wartet (Retry im Dokumente-Tab).
+  after(() => ensureTripFolder(supabase, me.householdId, trip.id));
   await generatePackingList(supabase, me.householdId, trip.id);
   await refreshCityCover(supabase, me.householdId, trip.id);
 
