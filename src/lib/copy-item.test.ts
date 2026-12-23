@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { shiftLocal, shiftTimesToDay } from "./copy-item";
+import { shiftLocal, shiftItemByDays, shiftTimesToDay } from "./copy-item";
 import { localToUtc } from "./timezone";
 
 const base = {
@@ -89,5 +89,49 @@ describe("Eintrag kopieren", () => {
     expect(moved.end_at).toBe(
       localToUtc("2027-08-01", "16:00", "Europe/Berlin"),
     );
+  });
+});
+
+describe("shiftItemByDays", () => {
+  it("verschiebt Tag, Uhrzeiten und Check-in, Ortszeit bleibt über die Zeitumstellung", () => {
+    const shifted = shiftItemByDays(
+      {
+        day: "2027-10-29",
+        start_at: "2027-10-29T07:30:00.000Z", // 09:30 MESZ
+        end_at: "2027-10-29T09:20:00.000Z",
+        tz: "Europe/Berlin",
+        end_tz: "Europe/Rome",
+        details: { checkinOpensAt: "2027-10-28T07:30:00.000Z" },
+      },
+      7,
+    );
+    expect(shifted.day).toBe("2027-11-05");
+    expect(new Date(shifted.start_at!).toISOString()).toBe(
+      "2027-11-05T08:30:00.000Z", // 09:30 MEZ
+    );
+    expect(new Date(shifted.end_at!).toISOString()).toBe(
+      "2027-11-05T10:20:00.000Z",
+    );
+    expect(
+      new Date(
+        (shifted.details as { checkinOpensAt: string }).checkinOpensAt,
+      ).toISOString(),
+    ).toBe("2027-11-04T08:30:00.000Z");
+  });
+
+  it("verschiebt Einträge ohne Uhrzeit rückwärts", () => {
+    expect(
+      shiftItemByDays(
+        {
+          day: "2027-08-01",
+          start_at: null,
+          end_at: null,
+          tz: null,
+          end_tz: null,
+          details: {},
+        },
+        -2,
+      ),
+    ).toEqual({ day: "2027-07-30", start_at: null, end_at: null, details: {} });
   });
 });

@@ -63,11 +63,59 @@ export async function syncDriveExpense(
   }
 }
 
+/**
+ * Bestehende automatische Fahrtkosten nachziehen: nach dem Verschieben einer Fahrt
+ * oder neuen Energiepreisen. Legt nichts an und löscht nichts; vorbeie Reisen und selbst
+ * gepflegte Ausgaben bleiben, wie sie sind. Fehler landen nur im Log.
+ */
+export async function refreshDriveExpenses(
+  supabase: Supabase,
+  householdId: string,
+  scope: { tripId?: string; itemId?: string } = {},
+): Promise<void> {
+  let query = supabase
+    .from("expense")
+    .select(
+      "id, amount, spent_on, trip!inner(start_date, status, household_id), day_item!inner(kind, day, details)",
+    )
+    .eq("auto_source", "drive")
+    .eq("trip.household_id", householdId)
+    .neq("trip.status", "done");
+  if (scope.tripId) query = query.eq("trip_id", scope.tripId);
+  if (scope.itemId) query = query.eq("day_item_id", scope.itemId);
+  const { data, error } = await query;
+  if (error) {
+    console.error("[drive-expense] load", error.message);
+    return;
+  }
+  for (const e of data) {
+    const amount = await estimate(supabase, householdId, {
+      kind: e.day_item.kind,
+      day: e.day_item.day,
+      details: (e.day_item.details ?? {}) as DayItemRow["details"],
+    });
+    const next = {
+      // Ohne Auto oder Preis bleibt der bisherige Betrag stehen.
+      amount: amount ?? Number(e.amount),
+      spent_on: e.day_item.day ?? e.trip.start_date,
+    };
+    if (next.amount === Number(e.amount) && next.spent_on === e.spent_on)
+      continue;
+    const { error: updateError } = await supabase
+      .from("expense")
+      .update(next)
+      .eq("id", e.id)
+      .eq("auto_source", "drive");
+    if (updateError)
+      console.error("[drive-expense] update", updateError.message);
+  }
+}
+
 /** Kosten der Fahrt in EUR oder null (keine Autofahrt, Auto/Preis fehlt). */
 async function estimate(
   supabase: Supabase,
   householdId: string,
-  row: DayItemRow,
+  row: Pick<DayItemRow, "kind" | "day" | "details">,
 ): Promise<number | null> {
   const d = row.details;
   if (row.kind !== "transport") return null;

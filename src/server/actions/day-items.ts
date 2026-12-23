@@ -8,6 +8,7 @@ import { shiftTimesToDay } from "@/lib/copy-item";
 import { fail, ok, type FormState } from "@/lib/form-state";
 import { placeAt, STEP } from "@/lib/ordering";
 import { createClient } from "@/lib/supabase/server";
+import { refreshDriveExpenses } from "@/server/costs/drive-expense";
 import {
   lastPosition,
   loadTrip,
@@ -129,6 +130,8 @@ export async function moveDayItem(input: z.input<typeof moveSchema>) {
       .eq("trip_id", trip.id);
     if (error) return { ok: false as const };
   }
+  if (moved.kind === "transport" && moved.day !== day)
+    await refreshDriveExpenses(supabase, me.householdId, { itemId: id });
   revalidatePath(`/reisen/${trip.id}`, "layout");
   return { ok: true as const };
 }

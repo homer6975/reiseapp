@@ -2,13 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
 
 import { requireParent } from "@/lib/auth";
+import { shiftItemByDays } from "@/lib/copy-item";
+import { daysBetween } from "@/lib/dates";
 import { fail, ok, zodMessage, type FormState } from "@/lib/form-state";
 import { parsePlaceGeo } from "@/lib/schemas/day-item";
 import { parseTripForm, tripStatusSchema } from "@/lib/schemas/trip";
 import { createClient } from "@/lib/supabase/server";
+import { refreshDriveExpenses } from "@/server/costs/drive-expense";
 import { ensureTripFolder } from "@/server/documents/folders";
 import { generatePackingList } from "@/server/packing/generate";
 import { placeIdFor } from "@/server/places";
@@ -16,6 +20,31 @@ import { refreshCityCover } from "@/server/trips/cover";
 
 const SAVE_ERROR = "Speichern hat nicht geklappt. Bitte nochmal versuchen.";
 const uuid = z.uuid();
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** Alle eingeplanten Einträge einer Reise um `delta` Tage verschieben (ein Upsert = eine Transaktion). */
+async function shiftPlan(
+  supabase: Supabase,
+  tripId: string,
+  delta: number,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("day_item")
+    .select(
+      "id, trip_id, kind, title, day, start_at, end_at, tz, end_tz, details",
+    )
+    .eq("trip_id", tripId)
+    .not("day", "is", null);
+  if (error) return false;
+  const rows = data.flatMap(({ day, ...item }) =>
+    day === null
+      ? []
+      : [{ ...item, ...shiftItemByDays({ ...item, day }, delta) }],
+  );
+  if (rows.length === 0) return true;
+  const { error: saveError } = await supabase.from("day_item").upsert(rows);
+  return !saveError;
+}
 
 // Reise anlegen oder ändern, inklusive Teilnehmenden und Rollen (ZE-02).
 export async function saveTrip(
@@ -25,7 +54,8 @@ export async function saveTrip(
   const me = await requireParent();
   const parsed = parseTripForm(formData);
   if (!parsed.success) return fail(zodMessage(parsed.error));
-  const { person_ids, planner_ids, destination_name, ...rest } = parsed.data;
+  const { person_ids, planner_ids, destination_name, shift_plan, ...rest } =
+    parsed.data;
   const rawId = formData.get("id");
   const id = rawId ? uuid.safeParse(rawId) : null;
   if (id && !id.success) return fail("Reise nicht gefunden.");
@@ -58,6 +88,13 @@ export async function saveTrip(
 
   let tripId: string;
   if (id) {
+    const { data: before } = await supabase
+      .from("trip")
+      .select("start_date, end_date")
+      .eq("id", id.data)
+      .eq("household_id", me.householdId)
+      .maybeSingle();
+    if (!before) return fail("Reise nicht gefunden.");
     const { data, error } = await supabase
       .from("trip")
       .update(fields)
@@ -67,6 +104,16 @@ export async function saveTrip(
       .maybeSingle();
     if (error || !data) return fail(SAVE_ERROR);
     tripId = data.id;
+    const delta = daysBetween(before.start_date, fields.start_date);
+    if (shift_plan && delta !== 0) {
+      if (!(await shiftPlan(supabase, tripId, delta))) {
+        // Alten Zeitraum wiederherstellen, sonst passt der Plan nicht mehr zur Reise.
+        await supabase.from("trip").update(before).eq("id", tripId);
+        return fail(
+          "Der Tagesplan ließ sich nicht verschieben. Der Zeitraum ist unverändert.",
+        );
+      }
+    }
     // Einträge außerhalb des neuen Zeitraums wandern in die Ideen-Ablage.
     const outside = await Promise.all([
       supabase
@@ -81,6 +128,7 @@ export async function saveTrip(
         .gt("day", fields.end_date),
     ]);
     if (outside.some((r) => r.error)) return fail(SAVE_ERROR);
+    await refreshDriveExpenses(supabase, me.householdId, { tripId });
   } else {
     const { data, error } = await supabase
       .from("trip")
@@ -111,10 +159,11 @@ export async function saveTrip(
   );
   if (memberError) return fail(SAVE_ERROR);
 
-  // Reiseordner in kDrive; ein Fehler blockiert die Reise nicht (Retry im Dokumente-Tab).
+  // Reiseordner in kDrive erst nach der Antwort: Die Reise soll nicht auf kDrive warten,
+  // ein Fehler blockiert sie nicht (Retry im Dokumente-Tab).
   // Packliste aus den Vorlagen; danach nur noch per „Neu berechnen“ (SPEC §6.5).
   if (!id) {
-    await ensureTripFolder(supabase, me.householdId, tripId);
+    after(() => ensureTripFolder(supabase, me.householdId, tripId));
     await generatePackingList(supabase, me.householdId, tripId);
   }
   // Stadtbild zum Reiseziel (nur wenn kein eigenes Bild und sich das Ziel geändert hat).

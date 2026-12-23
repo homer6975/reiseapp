@@ -34,6 +34,8 @@ export async function householdCalendar(token: string): Promise<string | null> {
       )
       .eq("household_id", household.id)
       .neq("status", "idea")
+      // Ideen (ohne Tag) behalten ihre alte Uhrzeit, gehören aber nicht in den Kalender.
+      .not("day_item.day", "is", null)
       .not("day_item.start_at", "is", null),
   ]);
 

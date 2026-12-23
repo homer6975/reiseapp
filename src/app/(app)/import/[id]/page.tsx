@@ -7,7 +7,11 @@ import { ActionForm } from "@/components/forms/action-form";
 import { ImportReview } from "@/components/import/import-review";
 import { Card } from "@/components/ui/card";
 import { requireParent } from "@/lib/auth";
-import { matchTrip, readStoredParse } from "@/lib/booking-import";
+import {
+  matchTrip,
+  readSkippedFiles,
+  readStoredParse,
+} from "@/lib/booking-import";
 import { addDays, todayInBerlin } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
 import { INBOUND_STATUS, OPEN_STATUSES } from "@/lib/import-labels";
@@ -47,6 +51,7 @@ export default async function ImportDetailPage({
       .order("start_date", { ascending: false }),
   ]);
   const parse = readStoredParse(email.parsed);
+  const skippedFiles = readSkippedFiles(email.parsed);
   // Zur Auswahl: laufende und künftige Reisen, dazu die bereits gewählte.
   const recent = addDays(todayInBerlin(), -60);
   const trips = (tripRows ?? [])
@@ -79,6 +84,13 @@ export default async function ImportDetailPage({
         {email.error && (
           <p role="alert" className="text-sm text-destructive">
             {email.error}
+          </p>
+        )}
+        {skippedFiles.length > 0 && (
+          <p role="alert" className="text-sm text-destructive">
+            Nicht übernommen, weil größer als 4 MB: {skippedFiles.join(", ")}.
+            Bitte direkt in den Reiseordner in kDrive legen und im Dokumente-Tab
+            zuordnen.
           </p>
         )}
       </div>

@@ -28,6 +28,8 @@ export const tripSchema = z
     international: z.boolean(),
     person_ids: z.array(z.uuid()),
     planner_ids: z.array(z.uuid()),
+    // Nur beim Bearbeiten: Tagesplan mitnehmen, wenn sich der Beginn ändert.
+    shift_plan: z.boolean(),
   })
   .transform((v) => ({ ...v, end_date: v.end_date ?? v.start_date }))
   .refine((v) => v.end_date >= v.start_date, "Ende liegt vor dem Anfang.")
@@ -54,5 +56,6 @@ export function parseTripForm(formData: FormData) {
     international: formData.get("international") === "on",
     person_ids: formData.getAll("person_ids"),
     planner_ids: formData.getAll("planner_ids"),
+    shift_plan: formData.get("shift_plan") === "on",
   });
 }

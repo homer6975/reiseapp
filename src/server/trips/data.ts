@@ -189,6 +189,7 @@ export async function loadCheckinReminders(
       "id, title, tz, start_at, details, trip!inner(id, title, household_id)",
     )
     .eq("kind", "flight")
+    .not("day", "is", null)
     .eq("trip.household_id", householdId)
     .gt("start_at", now.toISOString())
     .not("details->>checkinOpensAt", "is", null);

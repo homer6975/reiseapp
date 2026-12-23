@@ -163,4 +163,30 @@ test("Fahrt: Abfahrt aus gewünschter Ankunft je Auto mit Kosten", async ({
   await expect(expense).toContainText("Transport");
   await expect(expense).toContainText("geplant");
   await expect(expense).toContainText("1,39 €");
+
+  // Fahrt auf den nächsten Tag: Datum der Ausgabe wandert mit
+  await page.getByRole("link", { name: "Plan", exact: true }).click();
+  await page.getByRole("button", { name: "Aktionen für Hinfahrt" }).click();
+  // Der Plan zeigt den neuen Tag sofort; erst die Antwort heißt gespeichert.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().endsWith("/plan"),
+  );
+  await page.getByRole("menuitem", { name: "Sa., 14.08." }).click();
+  await (await saved).finished();
+  await expect(
+    page
+      .getByRole("listitem", { name: "Sa., 14.08." })
+      .getByText("Hinfahrt", { exact: true }),
+  ).toBeVisible();
+  const costsUrl = page.url().replace(/\/plan$/, "/kosten");
+  await page.goto(costsUrl);
+  await expect(expense).toContainText("14.08.");
+
+  // Neuer Dieselpreis: Schätzung rechnet neu (0,84 l × 2 €)
+  await page.goto("/einstellungen/fahrzeuge");
+  await prices.getByLabel("Diesel (€/l)").fill("2");
+  await prices.getByRole("button", { name: "Speichern" }).click();
+  await expect(prices.getByText("Gespeichert.")).toBeVisible();
+  await page.goto(costsUrl);
+  await expect(expense).toContainText("1,68 €");
 });

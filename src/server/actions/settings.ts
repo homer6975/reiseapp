@@ -20,6 +20,7 @@ import {
 } from "@/lib/schemas/settings";
 import { createClient } from "@/lib/supabase/server";
 import { sendLoginCode } from "@/server/auth/login-code";
+import { refreshDriveExpenses } from "@/server/costs/drive-expense";
 import { importHolidays } from "@/server/holidays/import";
 import { testConnection } from "@/server/integrations/kdrive";
 import { placeIdFor } from "@/server/places";
@@ -316,7 +317,10 @@ export async function saveEnergyPrices(
     household_id: me.householdId,
     updated_at: new Date().toISOString(),
   });
-  return error ? fail(SAVE_ERROR) : done();
+  if (error) return fail(SAVE_ERROR);
+  await refreshDriveExpenses(supabase, me.householdId);
+  revalidatePath("/", "layout");
+  return ok("Gespeichert.");
 }
 
 // --- Packvorlagen -------------------------------------------------------------

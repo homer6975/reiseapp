@@ -159,7 +159,9 @@ export default async function DocumentsPage({
             <Card className="space-y-2">
               <h2 className="font-semibold">Ordner in kDrive</h2>
               <p className="text-sm text-muted-foreground">
-                Für diese Reise gibt es noch keinen Ordner in kDrive.
+                Für diese Reise gibt es noch keinen Ordner in kDrive. Bei einer
+                neuen Reise dauert das ein paar Sekunden, dann die Seite neu
+                laden.
               </p>
               <ActionForm
                 action={retryTripFolder}
