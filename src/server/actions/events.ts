@@ -12,6 +12,7 @@ import {
   parseEventForm,
   schoolRowSchema,
 } from "@/lib/schemas/event";
+import { applySchoolDays } from "@/lib/school-recalc";
 import { needsLeave, type EventKind } from "@/lib/planner-labels";
 import { createClient } from "@/lib/supabase/server";
 import { ensureTripFolder } from "@/server/documents/folders";
@@ -219,6 +220,51 @@ export async function saveEventPerson(
   }
   refresh();
   return ok("Gespeichert.");
+}
+
+// Schultage eines Kindes auf den aktuell berechneten Wert setzen, z. B. wenn ein
+// Ferientag nach dem Termin eingetragen wurde.
+export async function resetSchoolDays(
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await requireParent();
+  const eventId = uuid.safeParse(formData.get("event_id"));
+  const personId = uuid.safeParse(formData.get("person_id"));
+  if (!eventId.success || !personId.success) return fail("Ungültige Angaben.");
+  const supabase = await createClient();
+  const [persons, { data: event }] = await Promise.all([
+    loadPersons(supabase, me.householdId),
+    supabase
+      .from("event")
+      .select(
+        "start_date, end_date, event_person(person_id, school_days, school_status)",
+      )
+      .eq("id", eventId.data)
+      .eq("household_id", me.householdId)
+      .single(),
+  ]);
+  const child = persons.find(
+    (p) => p.id === personId.data && p.kind === "child",
+  );
+  const row = event?.event_person.find((ep) => ep.person_id === personId.data);
+  if (!event || !child || !row) return fail("Termin nicht gefunden.");
+
+  const range = { start: event.start_date, end: event.end_date };
+  const holidays = await loadHolidays(supabase, range);
+  const next = applySchoolDays(
+    { schoolDays: row.school_days, schoolStatus: row.school_status },
+    classifySchoolImpact(range, calendarFor(holidays, child.schoolId))
+      .schoolDays,
+  );
+  const { error } = await supabase
+    .from("event_person")
+    .update({ school_days: next.schoolDays, school_status: next.schoolStatus })
+    .eq("event_id", eventId.data)
+    .eq("person_id", personId.data);
+  if (error) return fail(SAVE_ERROR);
+  refresh();
+  return ok("Aktualisiert.");
 }
 
 export async function deleteEvent(

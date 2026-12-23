@@ -52,6 +52,25 @@ describe("findConflicts", () => {
     expect(c.map((x) => x.kind)).toEqual(["deadline"]);
   });
 
+  it("keine Frist-Meldung, wenn keine Befreiung nötig ist", () => {
+    const c = findConflicts(
+      [
+        event({
+          persons: [
+            {
+              ...tom,
+              schoolDays: 0,
+              schoolStatus: "not_needed",
+              schoolRequestDeadline: "2027-03-05",
+            },
+          ],
+        }),
+      ],
+      today,
+    );
+    expect(c).toEqual([]);
+  });
+
   it("meldet offenen Urlaub nur bei Terminen in weniger als 30 Tagen", () => {
     const leave = [
       {

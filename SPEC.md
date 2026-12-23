@@ -156,7 +156,7 @@ schoolDaysMissed(range, child) =
     weekday(d) ∈ Mo–Fr
     und d nicht in school_holiday(state) ∪ public_holiday(state) ∪ school_day_off(child.school)
 ```
-Einordnung pro Kind: `0 Schultage & alle Tage in Ferien` → „In den Ferien“; `0 Schultage` → „Wochenende/schulfrei“; sonst „Schulbefreiung nötig (n Tage)“ und `school_status` wird automatisch `to_request`, falls noch `not_needed`. Der Wert in `event_person.school_days` ist überschreibbar (z. B. Anreise am Vortag).
+Einordnung pro Kind: `0 Schultage & alle Tage in Ferien` → „In den Ferien“; `0 Schultage` → „Wochenende/schulfrei“; sonst „Schulbefreiung nötig (n Tage)“ und `school_status` wird automatisch `to_request`, falls noch `not_needed`. Der Wert in `event_person.school_days` ist überschreibbar (z. B. Anreise am Vortag). Ändern sich später Ferientage, Ferien oder die Schule des Kindes, werden bestehende Termine nachgezogen: neue Schultage, `to_request` ↔ `not_needed`; von Hand eingetragene Schultage und bereits gestellte Anträge (Status) bleiben.
 
 **Urlaubstage Eltern (JP-06):** `workDays(range)` = Mo–Fr ohne gesetzliche Feiertage BW. Vorschlag in `event_person_leave.leave_days`, überschreibbar (halbe Tage erlaubt). Status `not_needed | planned | requested | approved`.
 

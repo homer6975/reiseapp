@@ -60,6 +60,7 @@ export function findConflicts(
       // 2. Frist für den Antrag läuft in weniger als 7 Tagen ab
       if (
         p.schoolRequestDeadline &&
+        (p.schoolDays > 0 || p.schoolStatus !== "not_needed") &&
         p.schoolRequestDeadline < addDays(today, 7) &&
         p.schoolStatus !== "requested" &&
         p.schoolStatus !== "approved"
